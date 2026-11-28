@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-11-28 1:00 PM ET',
+    title: 'ROSTER TEAM MATCHING — EXACT MATCH, NEVER A SHARED WORD',
+    notes: `Follow-up to the team-list fix below: resolveEspnTeam matched by loose substring, returning the first team in ESPN's list order sharing any word with the query — "Georgia" resolved to the Bulldogs for Georgia Tech and Georgia Southern, "Louisiana" to the Ragin' Cajuns for Louisiana Tech — so once the full list loaded, rosters came back mislabeled instead of missing. Matching is now exact on display name, short name, or abbreviation (normalized); a partial match is used only when exactly one team qualifies, and ambiguity returns no roster rather than the wrong one. Verified against ESPN's live lists before shipping: 21 problem names (Georgia Tech, Georgia Southern, Louisiana Tech, Arkansas State, Virginia Tech, Colorado, Kansas State, Iowa State, Miami, Boston College, Illinois, Creighton, Gonzaga, and more) all resolve to themselves, zero wrong. Simulation math, calibration, shrinkage, and the anchor are untouched.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-11-28 12:22 PM ET',
     title: 'ROSTER TEAM LIST — FULL ESPN LIST, NO 64-TEAM CAP',
     notes: `resolveEspnTeam asked ESPN for the league team list with a 64-team cap. College football's list runs 763 teams and college basketball's over 360, so any school outside the first 64 could never be matched — its roster came back empty and the writeup narrated the miss instead of declining. The lookup now pulls the full list (limit 1000). Verified live against ESPN before shipping: with the cap, Miami, Boston College, and Illinois are absent from the returned list; with the full list all three resolve, and the Illinois roster itself returns 100 players. Pro leagues were unaffected (their lists fit under 64). Simulation math, calibration, shrinkage, and the anchor are untouched.`
@@ -3451,12 +3457,20 @@ async function resolveEspnTeam(path, teamQuery, env = null) {
   if (!teamsRes || !teamsRes.ok) return null;
   const teamsData = await teamsRes.json();
   const allTeams = (teamsData.sports?.[0]?.leagues?.[0]?.teams || []).map((t) => t.team).filter(Boolean);
-  const q = (teamQuery || "").toLowerCase().trim();
-  return allTeams.find((t) => {
-    const name = (t.displayName || t.name || "").toLowerCase();
-    const short = (t.shortDisplayName || t.abbreviation || "").toLowerCase();
-    return name.includes(q) || short.includes(q) || q.includes(short) && short.length > 2;
-  }) || null;
+  const norm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const q = norm(teamQuery);
+  if (!q) return null;
+  const fields = (t) => [norm(t.displayName || t.name), norm(t.shortDisplayName), norm(t.abbreviation)].filter(Boolean);
+  // Exact match first: the old substring matcher returned the FIRST team
+  // sharing one word with the query — "Georgia" matched the Bulldogs for
+  // Georgia Tech and Georgia Southern alike, "Louisiana" the Ragin' Cajuns
+  // for Louisiana Tech — so rosters came back mislabeled, not just missing.
+  const exact = allTeams.find((t) => fields(t).some((f) => f === q));
+  if (exact) return exact;
+  // Partial match only when exactly one team qualifies; ambiguity resolves
+  // to no roster rather than the wrong roster.
+  const cands = allTeams.filter((t) => fields(t).some((f) => f.includes(q) || (f.length >= 4 && q.includes(f))));
+  return cands.length === 1 ? cands[0] : null;
 }
 __name(resolveEspnTeam, "resolveEspnTeam");
 __name2(resolveEspnTeam, "resolveEspnTeam");
