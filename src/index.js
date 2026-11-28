@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-11-28 12:22 PM ET',
+    title: 'ROSTER TEAM LIST — FULL ESPN LIST, NO 64-TEAM CAP',
+    notes: `resolveEspnTeam asked ESPN for the league team list with a 64-team cap. College football's list runs 763 teams and college basketball's over 360, so any school outside the first 64 could never be matched — its roster came back empty and the writeup narrated the miss instead of declining. The lookup now pulls the full list (limit 1000). Verified live against ESPN before shipping: with the cap, Miami, Boston College, and Illinois are absent from the returned list; with the full list all three resolve, and the Illinois roster itself returns 100 players. Pro leagues were unaffected (their lists fit under 64). Simulation math, calibration, shrinkage, and the anchor are untouched.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-11-27 10:40 PM ET',
     title: 'BOARD ORDER — PENDING GAMES FIRST',
     notes: `The daily board now lists pending games first, ordered by start time with the soonest upcoming game at the top; games that are final follow in start-time order. Applies to the member board (/api/landing-board) and the public board payload (/api/landing-data), so parlaykings.net and the grimaldi.tv Today's Board show the same order. The Highest Confidence sort is unchanged.`
@@ -3441,7 +3447,7 @@ __name222222222(getInjuryReport, "getInjuryReport");
 __name2222222222(getInjuryReport, "getInjuryReport");
 __name22222222222(getInjuryReport, "getInjuryReport");
 async function resolveEspnTeam(path, teamQuery, env = null) {
-  const teamsRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams?limit=64`, {}, { env });
+  const teamsRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams?limit=1000`, {}, { env });
   if (!teamsRes || !teamsRes.ok) return null;
   const teamsData = await teamsRes.json();
   const allTeams = (teamsData.sports?.[0]?.leagues?.[0]?.teams || []).map((t) => t.team).filter(Boolean);
