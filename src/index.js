@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-11-28 1:06 PM ET',
+    title: 'SLATE START-TIME FILTER — A STARTED GAME IS NEVER OFFERED',
+    notes: `The daily slate skipped finished games but not games already in progress, so a midday re-run could log a "prediction" for a game in the second quarter (Michigan vs Ohio State was re-logged 32 minutes after kickoff today). Slate games now carry their start time (startMs, plus the scoreboard's live state), and started games are excluded everywhere the slate is consumed: the /api/slate route leaves them out of remaining and reports them in a new started count, and the Run Today walk filters them out at click time using the live clock, so a game that kicks off while a pass is queued is skipped when its turn comes. A pick is a pregame call or it is nothing. Morning runs are unaffected — nothing has started at 5:30 AM. Simulation math, calibration, shrinkage, and the anchor are untouched.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-11-28 1:00 PM ET',
     title: 'ROSTER TEAM MATCHING — EXACT MATCH, NEVER A SHARED WORD',
     notes: `Follow-up to the team-list fix below: resolveEspnTeam matched by loose substring, returning the first team in ESPN's list order sharing any word with the query — "Georgia" resolved to the Bulldogs for Georgia Tech and Georgia Southern, "Louisiana" to the Ragin' Cajuns for Louisiana Tech — so once the full list loaded, rosters came back mislabeled instead of missing. Matching is now exact on display name, short name, or abbreviation (normalized); a partial match is used only when exactly one team qualifies, and ambiguity returns no roster rather than the wrong one. Verified against ESPN's live lists before shipping: 21 problem names (Georgia Tech, Georgia Southern, Louisiana Tech, Arkansas State, Virginia Tech, Colorado, Kansas State, Iowa State, Miami, Boston College, Illinois, Creighton, Gonzaga, and more) all resolve to themselves, zero wrong. Simulation math, calibration, shrinkage, and the anchor are untouched.`
@@ -14859,6 +14865,8 @@ function eventToSlateGame(e, league, dateStr) {
     round: e.roundName || comp?.round?.displayName || null,
     matchup: `${a} vs ${b}`,
     eventDate: isoDate || dateStr,
+    startMs: rawDate ? Date.parse(rawDate) || null : null,
+    startedAtBuild: state === "in",
     status: statusObj?.type?.shortDetail || statusObj?.type?.detail || state || "scheduled",
     completed: state === "post" || skipLiveUfc
   };
@@ -23064,7 +23072,9 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
         if (slate && slate._stale && ctx && typeof ctx.waitUntil === "function") {
           ctx.waitUntil(buildDailySlate(env, dateStr, { fresh: true }).catch(() => {}));
         }
-        const openGames = slate.games.filter((g) => !g.completed);
+        const nowMs = Date.now();
+        const isStarted = (g) => !!(g.startedAtBuild || (g.startMs && g.startMs <= nowMs));
+        const openGames = slate.games.filter((g) => !g.completed && !isStarted(g));
         const remaining = openGames.filter((g) => !g.alreadyLogged);
         return new Response(JSON.stringify({
           ok: true,
@@ -23075,6 +23085,7 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
           alreadyLoggedGemini: openGames.filter((g) => g.logged && g.logged.meta).length,
           alreadyLoggedMeta: openGames.filter((g) => g.logged && g.logged.meta).length,
           completed: slate.games.filter((g) => g.completed).length,
+          started: slate.games.filter((g) => isStarted(g) && !g.completed).length,
           games: slate.games,
           errors: slate.errors
         }), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } });
@@ -26460,7 +26471,7 @@ ${sportsbookDrawerHtml()}
         setSlateStatus('');
         return;
       }
-      const games = (board.games || []).filter((g) => !g.completed);
+      const games = (board.games || []).filter((g) => !g.completed && !(g.startedAtBuild || (g.startMs && g.startMs <= Date.now())));
       const providers = [
         { id: 'meta', label: 'ParlayKings 1.7.2' }
       ];
