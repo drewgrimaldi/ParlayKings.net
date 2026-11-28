@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-11-28 1:52 PM ET',
+    title: 'ROSTER IS STEP ONE - NO ROSTER, NO SIMULATION',
+    notes: `The roster pull is now step one of every team-sport simulation, enforced in code. runMatchupSimulation pulls both teams' current rosters before the simulation core runs; if either roster cannot be pulled, the matchup returns CANNOT_VERIFY and declines - no Monte Carlo on team rates alone, no pick, no log, and no writeup narrating the missing data. Before this change the sim ran regardless and the key-player adjustment silently skipped when the roster came back empty, which is how writeups admitting the roster feeds had failed reached the board. The roster fetches themselves were also hardened: they previously rode the scraping-bypass chain first under a 5-second timeout, and the same two teams (San Diego State, Washington State) failed three straight pulls under that route while identical lookups direct to ESPN succeed. Team-list and roster fetches now go ESPN-direct first with a 15-second timeout and one cache-bypassing retry. Simulation math, calibration, shrinkage, and the anchor are untouched.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-11-28 1:06 PM ET',
     title: 'SLATE START-TIME FILTER — A STARTED GAME IS NEVER OFFERED',
     notes: `The daily slate skipped finished games but not games already in progress, so a midday re-run could log a "prediction" for a game in the second quarter (Michigan vs Ohio State was re-logged 32 minutes after kickoff today). Slate games now carry their start time (startMs, plus the scoreboard's live state), and started games are excluded everywhere the slate is consumed: the /api/slate route leaves them out of remaining and reports them in a new started count, and the Run Today walk filters them out at click time using the live clock, so a game that kicks off while a pass is queued is skipped when its turn comes. A pick is a pregame call or it is nothing. Morning runs are unaffected — nothing has started at 5:30 AM. Simulation math, calibration, shrinkage, and the anchor are untouched.`
@@ -3459,7 +3465,12 @@ __name222222222(getInjuryReport, "getInjuryReport");
 __name2222222222(getInjuryReport, "getInjuryReport");
 __name22222222222(getInjuryReport, "getInjuryReport");
 async function resolveEspnTeam(path, teamQuery, env = null) {
-  const teamsRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams?limit=1000`, {}, { env });
+  // Roster pulls go ESPN-direct first with a long timeout (the full
+  // college team lists are large payloads) and retry once past the
+  // cache: the roster is step one of the simulation and cannot ride
+  // on a scraping bypass being fast today.
+  let teamsRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams?limit=1000`, {}, { env, directFirst: true, timeoutMs: 15e3 });
+  if (!teamsRes || !teamsRes.ok) teamsRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams?limit=1000`, {}, { env, directFirst: true, timeoutMs: 15e3, cacheable: false });
   if (!teamsRes || !teamsRes.ok) return null;
   const teamsData = await teamsRes.json();
   const allTeams = (teamsData.sports?.[0]?.leagues?.[0]?.teams || []).map((t) => t.team).filter(Boolean);
@@ -3946,7 +3957,8 @@ async function fetchTeamRosterRaw(league, team, env = null) {
     if (!path || !team) return null;
     const matched = await resolveEspnTeam(path, team, env);
     if (!matched) return null;
-    const rosterRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${matched.id}/roster`, {}, { env });
+    let rosterRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${matched.id}/roster`, {}, { env, directFirst: true, timeoutMs: 15e3 });
+    if (!rosterRes || !rosterRes.ok) rosterRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${matched.id}/roster`, {}, { env, directFirst: true, timeoutMs: 15e3, cacheable: false });
     if (!rosterRes || !rosterRes.ok) return null;
     const rosterData = await rosterRes.json();
     const raw = rosterData.athletes || [];
@@ -11856,6 +11868,22 @@ __name(selectTopStories, "selectTopStories");
 __name(formatTopStories, "formatTopStories");
 __name(fetchMatchupResearch, "fetchMatchupResearch");
 async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
+  // ROSTER GATE - STEP ONE (facts-and-stats law): for team sports the
+  // roster pull happens before the simulation runs. The Monte Carlo's
+  // player inputs come from these rosters; if either team's roster
+  // cannot be pulled there is no simulation - the matchup declines
+  // instead of running on team rates alone and narrating the gap in
+  // the writeup.
+  const gateKey = normalizeLeague(args.league);
+  if (TEAM_ROSTER_LEAGUES.has(gateKey) && args.teamA && args.teamB) {
+    const [gateA, gateB] = await Promise.all([
+      fetchTeamRosterRaw(args.league, args.teamA, env),
+      fetchTeamRosterRaw(args.league, args.teamB, env)
+    ]);
+    if (!gateA || !gateA.players || gateA.players.length === 0 || !gateB || !gateB.players || gateB.players.length === 0) {
+      return "CANNOT_VERIFY: The current roster for one or both teams in this matchup could not be pulled from ESPN, so the simulation did not run - without the roster there are no verified player inputs for the Monte Carlo. Do NOT produce a [PICK] tag. Tell the user plainly that you're unable to process this matchup right now because the roster could not be pulled.";
+    }
+  }
   const rawText = await runMatchupSimulationCore(args, env);
   const key = normalizeLeague(args.league);
   const bias = await getCalibrationBias(env, provider, key);
