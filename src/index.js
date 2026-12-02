@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-01 7:47 PM ET',
+    title: 'ADMIN ACCOUNT MOVED TO GRIMILLIONAIRE',
+    notes: `The slate admin is now the Grimillionaire account. isSlateAdmin now checks for grimillionaire, and every gate that flows through it (Run Today / Run All, slate:true on /api/chat, /api/bets-replica/refresh, the admin nav) follows the same check. The /admin/set-sam-password default username follows to grimillionaire. The Grimillionaire account's email on file is freedom2@muse.ai. The drewgrimaldi account keeps its lifetime access but is no longer the slate admin. This change ensures the admin sign-in now matches the account the morning runner already lands on, and its recovery email is the monitored freedom2@muse.ai inbox. The model, the sim, and calibration are untouched; model label stays SAM 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-11-28 1:52 PM ET',
     title: 'ROSTER IS STEP ONE - NO ROSTER, NO SIMULATION',
     notes: `The roster pull is now step one of every team-sport simulation, enforced in code. runMatchupSimulation pulls both teams' current rosters before the simulation core runs; if either roster cannot be pulled, the matchup returns CANNOT_VERIFY and declines - no Monte Carlo on team rates alone, no pick, no log, and no writeup narrating the missing data. Before this change the sim ran regardless and the key-player adjustment silently skipped when the roster came back empty, which is how writeups admitting the roster feeds had failed reached the board. The roster fetches themselves were also hardened: they previously rode the scraping-bypass chain first under a 5-second timeout, and the same two teams (San Diego State, Washington State) failed three straight pulls under that route while identical lookups direct to ESPN succeed. Team-list and roster fetches now go ESPN-direct first with a 15-second timeout and one cache-bypassing retry. Simulation math, calibration, shrinkage, and the anchor are untouched.`
@@ -14779,7 +14785,7 @@ __name222222222(isRecordStale, "isRecordStale");
 __name2222222222(isRecordStale, "isRecordStale");
 __name22222222222(isRecordStale, "isRecordStale");
 function isSlateAdmin(session) {
-  return String(session?.username || "").trim().toLowerCase() === "drewgrimaldi";
+  return String(session?.username || "").trim().toLowerCase() === "grimillionaire";
 }
 __name(isSlateAdmin, "isSlateAdmin");
 __name2(isSlateAdmin, "isSlateAdmin");
@@ -22194,7 +22200,7 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
           headers: { "Content-Type": "application/json" }
         });
       }
-      const username = (url.searchParams.get("username") || "drewgrimaldi").trim();
+      const username = (url.searchParams.get("username") || "grimillionaire").trim();
       const password = (url.searchParams.get("password") || "").toString();
       if (password.length < 8) {
         return new Response(JSON.stringify({ ok: false, error: "Password must be at least 8 characters." }), {
