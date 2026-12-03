@@ -3,9 +3,9 @@
 // Drew's order: the market price is information for the model BEFORE it
 // decides — never an anchor, never an override. buildMarketInfoBlock
 // reads the matchup out of the question, fetches the Polymarket price,
-// and shows it only when the price is liquidity-qualified (a real
-// market, not a thin quote). No match, no market, unqualified, or any
-// failure -> "" and the model decides on everything else it has.
+// and shows any matched price (since 2026-12-03 liquidity no longer
+// qualifies the price). No match, no market, or any failure -> ""
+// and the model decides on everything else it has.
 
 const fs = require('fs');
 const src = fs.readFileSync(__dirname + '/../src/index.js', 'utf8');
@@ -59,7 +59,7 @@ eval(extractFn('buildMarketInfoBlock'));
   check('block never uses anchor language', !/anchor/i.test(block));
 
   snapBehavior = async () => ({ ...QUALIFIED, anchorQualified: false });
-  check('unqualified (thin) price is not shown', (await buildMarketInfoBlock({}, 'Buffalo Bills vs Miami Dolphins NFL', null)) === '');
+  check('unqualified (thin) price is shown like any matched price', (await buildMarketInfoBlock({}, 'Buffalo Bills vs Miami Dolphins NFL', null)).includes('MARKET (hidden context'));
 
   snapBehavior = async () => null;
   check('no market -> empty block', (await buildMarketInfoBlock({}, 'Buffalo Bills vs Miami Dolphins NFL', null)) === '');

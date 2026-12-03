@@ -101,8 +101,8 @@ check('priv regex matches the Polymarket flip note', !!polyNote.match(anchorRe))
 const pm = polyNote.match(anchorRe);
 check('priv regex extracts sim conf + dog implied from a Polymarket note', !!pm && pm[1] === '53' && pm[2] === '40');
 
-// --- Wiring: the anchor uses Polymarket only when qualified; the report port matches
-check('anchor source selection is qualification-gated', src.includes('pick._polymarket.anchorQualified !== false'));
+// --- Wiring: since 2026-12-03 the anchor uses any matched Polymarket price; liquidity is stored measurement only
+check('anchor source selection is not qualification-gated', src.includes('let _snap = pick._polymarket || null;') && !src.includes('anchorQualified !== false'));
 check('flip context is stashed for re-orientation', src.includes('pick._anchorFlip = {'));
 const py = fs.readFileSync(__dirname + '/../../daily_record.py', 'utf8');
 check('daily_record.py ANCHOR_RE covers Polymarket flips', py.includes('Polymarket anchor: pick follows the Polymarket favorite'));

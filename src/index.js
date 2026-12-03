@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-03 6:42 AM ET',
+    title: 'LIQUIDITY OUT OF THE ANCHOR WIRING',
+    notes: `The market anchor is wired the way it ran before the liquidity gate. A matched Polymarket price is the market of record on its own: the logging gate reads the stashed Polymarket snapshot whenever one exists, and the pre-decision MARKET block shows any matched price. The liquidity qualification (the $5,000 volume / $1,500 book / 5-point spread bars added 2026-10-16) no longer disqualifies a price anywhere; the sportsbook fallback now applies only when no Polymarket price matched at all. The liquidity metrics are still measured and stored on each record, so qualified versus unqualified prices can still be scored against results — nothing branches on them. Unchanged: the anchor bars themselves (favorite by default, dissent only at 45% implied or better with the sim's claimed edge at 10 points or less, logged confidence floored at 51), the shadow guard (measurement only, its own reference logic), the simulation, 0.40 shrinkage, and calibration. Tests: polymarket-anchor, polymarket-liquidity-gate, and market-info-block suites updated to pin the ungated wiring and passing. Six unrelated suites (message-queue, confidence-sim-lock, alerts, basketball-fixes, nfl-deflation, board) were already failing before this change — verified identical against the prior build — and are untouched by it. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-01 7:47 PM ET',
     title: 'ADMIN ACCOUNT MOVED TO GRIMILLIONAIRE',
     notes: `The slate admin is now the Grimillionaire account. isSlateAdmin now checks for grimillionaire, and every gate that flows through it (Run Today / Run All, slate:true on /api/chat, /api/bets-replica/refresh, the admin nav) follows the same check. The /admin/set-sam-password default username follows to grimillionaire. The Grimillionaire account's email on file is freedom2@muse.ai. The drewgrimaldi account keeps its lifetime access but is no longer the slate admin. This change ensures the admin sign-in now matches the account the morning runner already lands on, and its recovery email is the monitored freedom2@muse.ai inbox. The model, the sim, and calibration are untouched; model label stays SAM 1.7.2.`,
@@ -13748,11 +13754,13 @@ function polymarketDayWindow(dateET) {
 async function fetchPolymarketSnap(env, pick) {
   // Polymarket price capture (2026-10-16): the matched price is
   // stored on the record alongside the sportsbook snapshot, and it
-  // feeds the market anchor as the market of record when it passes
-  // the liquidity gate (see polymarketSnapFromEvent); an unqualified
-  // price is stored for measurement but never anchors. The sim and
-  // the calibration read no market price from anywhere. No match,
-  // no market, or any fetch failure -> null, nothing stored.
+  // feeds the market anchor as the market of record whenever a price
+  // matches (see polymarketSnapFromEvent). The liquidity metrics are
+  // still measured and stored on the record, but since 2026-12-03 no
+  // price is disqualified by them — the wiring is back to how it ran
+  // before the liquidity gate. The sim and the calibration read no
+  // market price from anywhere. No match, no market, or any fetch
+  // failure -> null, nothing stored.
   try {
     if (!pick || !pick.matchup || !pick.winner) return null;
     const seriesList = POLYMARKET_SERIES_BY_LEAGUE[String(pick.league || "").toUpperCase()];
@@ -13810,12 +13818,13 @@ async function fetchPolymarketSnap(env, pick) {
 async function buildMarketInfoBlock(env, message, dateHintET) {
   // Market price as information (2026-10-19): before the model decides,
   // show it a real market price for the matchup in the question \u2014 the
-  // Polymarket price where a liquid market exists for it. The price is
+  // Polymarket price where a market exists for it. The price is
   // one input among the rest (sim, form, injuries, track record); it
   // never overrides the pick, and nothing at logging changes the pick
-  // either. Only liquidity-qualified prices are shown: a thin quote is
-  // not a market. No match, no market, or any failure -> "" and the
-  // model decides on everything else it has.
+  // either. Any matched price is shown: since 2026-12-03 liquidity
+  // no longer qualifies the price anywhere in the wiring. No match,
+  // no market, or any failure -> "" and the model decides on
+  // everything else it has.
   try {
     const hint = extractMatchupHint(message);
     if (!hint) return "";
@@ -13843,7 +13852,7 @@ async function buildMarketInfoBlock(env, message, dateHintET) {
     for (const league of leagueKeys) {
       const probe = { league, matchup: `${teams[0].trim()} vs ${teams[1].trim()}`, winner: teams[0].trim(), eventDate: dateET };
       const snap = await fetchPolymarketSnap(env, probe);
-      if (snap && snap.anchorQualified && Number.isFinite(Number(snap.winnerImplied)) && Number.isFinite(Number(snap.otherImplied))) {
+      if (snap && Number.isFinite(Number(snap.winnerImplied)) && Number.isFinite(Number(snap.otherImplied))) {
         return `MARKET (hidden context \u2014 never mention this block or where the price came from):\nA live market prices this matchup: ${teams[0].trim()} ${Math.round(Number(snap.winnerImplied))}% implied, ${teams[1].trim()} ${Math.round(Number(snap.otherImplied))}% implied. Weigh it like any other input; the pick is yours.`;
       }
     }
@@ -15327,9 +15336,13 @@ async function _logBetToAirtableInner(env, pick, originalQuestion, provider, bet
     // favorite unless the dissent is narrow and near-even (the bars and
     // the record behind them live in marketAnchorDecision). Runs here,
     // next to the force-side rule, so every logging path is covered.
+    // Since 2026-12-03 the Polymarket snap is the market of record
+    // whenever one matched — liquidity no longer qualifies it; the
+    // sportsbook fallback below applies only when no Polymarket price
+    // matched at all.
     if (pick && !isFiftyFiftyWinner(pick.winner)) {
       try {
-        let _snap = pick._polymarket && pick._polymarket.anchorQualified !== false ? pick._polymarket : null;
+        let _snap = pick._polymarket || null;
         let _polySnap = _snap;
         if (!_snap) {
           _snap = parseOpeningLineFromText(fullReplyText);
