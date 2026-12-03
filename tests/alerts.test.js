@@ -95,7 +95,8 @@ function eq(a, b, msg) {
   eq(he.body, 'Padres vs Rockies · Predicted winner: San Diego Padres -167 (DraftKings)', 'high-edge body names the predicted winner in full');
   eq(he.short.includes('San Diego Padres') && he.short.includes('78%'), true, 'high-edge carries a compact bundle line');
   const heNoLine = buildHighEdgeAlert({ matchup: 'A vs B', winner: 'A', confidence: 60, league: 'X' }, null);
-  eq(heNoLine.body.includes('unavailable'), true, 'missing line degrades instead of crashing');
+  eq(heNoLine.body, 'A vs B · Predicted winner: A', 'missing line still names the winner, no price attached');
+  eq(heNoLine.body.includes('unavailable'), false, 'missing line never replaces the winner with an error note');
 
   const groups = groupRecapByLeague(
     [{ league: 'MLB', result: 'Win' }, { league: 'MLB', result: 'Loss' }, { league: 'NFL', result: 'Win' }, { league: '', result: 'Win' }],

@@ -82,6 +82,10 @@ function updateSpins() {}
 eval('var busy = false; var QUEUE_MAX = 5; var msgQueue = [];');
 eval('var notifyArmed = false;');
 async function enqueueBgJob() { throw new Error('notify armed in queue test'); }
+// send() routes signed-in sends to background jobs by default since
+// 2026-11-10; this suite exercises the in-page queue, which is the
+// guest path — not signed in, bell not armed.
+function chatsSignedIn() { return false; }
 eval('var selectedProvider = \'meta\';');
 eval('var conversationHistory = [];');
 eval(extract('renderQueue'));

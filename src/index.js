@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-03 7:37 AM ET',
+    title: 'TODAYS BOARD BACK IN THE NAV — TEST SUITES REPAIRED',
+    notes: `The Today's Board link is back in the site navigation. The member board page itself never went anywhere, but its link had dropped out of both menus — the shared network menu and the chat menu — in an earlier rebuild, leaving no path to the board from either menu. The link again sits first in the Sports section, ahead of Ask SAM, in both. Nothing else about the board changed. The same pass repaired the test suites that had gone stale against deliberate changes already in the build: the tuned basketball home-court values (CBB 3.2, NBA 2.1), the winner-first pick-alert wording when no line is available, the message queue's guest path after signed-in sends moved to background jobs, the removed NFL confidence shave (now pinned as removed), the NHL shave's place in the confidence-write census, and the injury report's 21-day injured-reserve window. Full suite: 84 of 84 green. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-03 6:42 AM ET',
     title: 'LIQUIDITY OUT OF THE ANCHOR WIRING',
     notes: `The market anchor is wired the way it ran before the liquidity gate. A matched Polymarket price is the market of record on its own: the logging gate reads the stashed Polymarket snapshot whenever one exists, and the pre-decision MARKET block shows any matched price. The liquidity qualification (the $5,000 volume / $1,500 book / 5-point spread bars added 2026-10-16) no longer disqualifies a price anywhere; the sportsbook fallback now applies only when no Polymarket price matched at all. The liquidity metrics are still measured and stored on each record, so qualified versus unqualified prices can still be scored against results — nothing branches on them. Unchanged: the anchor bars themselves (favorite by default, dissent only at 45% implied or better with the sim's claimed edge at 10 points or less, logged confidence floored at 51), the shadow guard (measurement only, its own reference logic), the simulation, 0.40 shrinkage, and calibration. Tests: polymarket-anchor, polymarket-liquidity-gate, and market-info-block suites updated to pin the ungated wiring and passing. Six unrelated suites (message-queue, confidence-sim-lock, alerts, basketball-fixes, nfl-deflation, board) were already failing before this change — verified identical against the prior build — and are untouched by it. Model stays 1.7.2.`,
@@ -2234,6 +2240,7 @@ function samNetworkNavHtml({ signedIn, isAdmin, current, hostname } = {}) {
     ${podcastLinks ? `<div class="nav-section-title">THE DREW GRIMALDI PODCAST</div>
     ${podcastLinks}` : ""}
     <div class="nav-section-title">SPORTS</div>
+    <a class="nav-link${on("/board")}" href="/board">Today's Board</a>
     <a class="nav-link${on("/")}" href="${analyzerHref}">${analyzerLabel}</a>
     <a class="nav-link" href="/sso/handoff?to=https://football.grimaldi.tv/">FOOTBALL (NCAAF/NFL)</a>
     <a class="nav-link" href="/sso/handoff?to=https://mlb.grimaldi.tv/">BASEBALL (MLB)</a>
@@ -24960,6 +24967,7 @@ ${shareMetaTags()}
     ${chatPodcastLinks ? `<div class="nav-section-title">THE DREW GRIMALDI PODCAST</div>
     ${chatPodcastLinks}` : ""}
     <div class="nav-section-title">SPORTS</div>
+    <a class="nav-link" href="/board">Today's Board</a>
     <a class="nav-link active-channel" href="/">${chatAnalyzerLabel}</a>
     <a class="nav-link" href="/sso/handoff?to=https://football.grimaldi.tv/">FOOTBALL (NCAAF/NFL)</a>
     <a class="nav-link" href="/sso/handoff?to=https://mlb.grimaldi.tv/">BASEBALL (MLB)</a>

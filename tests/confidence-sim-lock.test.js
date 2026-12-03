@@ -126,11 +126,13 @@ function loggedFields(tag, sim) {
   let m;
   while ((m = writeRe.exec(src)) !== null) writes.push(m.index);
   eq(writes.length > 0, true, 'bundle writes pick.confidence somewhere');
-  // NFL confidence deflation block (2026-10-18): a sanctioned rewrite
-  // site in the chat handler, immediately after band calibration.
+  // NFL confidence deflation (2026-10-18) was REMOVED 2026-11-23 on
+  // Drew's order (changelog: NFL CONFIDENCE SHAVE REMOVED). It stays
+  // out: no application site and no function in the bundle.
   const defAnchor = 'applyNflConfidenceDeflation(preDeflation)';
   const defIdx = src.indexOf(defAnchor);
-  eq(defIdx >= 0, true, 'NFL deflation application present');
+  eq(defIdx >= 0, false, 'NFL deflation stays removed (2026-11-23)');
+  eq(src.includes('applyNflConfidenceDeflation'), false, 'NFL deflation function absent');
   let defRange = { start: -2, end: -1 };
   if (defIdx >= 0) {
     const ifStart = src.lastIndexOf('if (pick && !isFiftyFiftyWinner(pick.winner)', defIdx);
@@ -141,8 +143,25 @@ function loggedFields(tag, sim) {
     }
     defRange = { start: ifStart, end: i };
   }
+  // NHL calibration shave block (2026-11-23): a sanctioned rewrite
+  // site in the chat handler, immediately after band calibration
+  // (applyNhlCalibrationShave: 5 pts down-only at 70%+, 3 pts in the
+  // 50s band, floor 51).
+  const nhlAnchor = 'applyNhlCalibrationShave(preShave)';
+  const nhlIdx = src.indexOf(nhlAnchor);
+  eq(nhlIdx >= 0, true, 'NHL shave application present');
+  let nhlRange = { start: -2, end: -1 };
+  if (nhlIdx >= 0) {
+    const ifStart = src.lastIndexOf('if (pick && !isFiftyFiftyWinner(pick.winner)', nhlIdx);
+    let i = src.indexOf('{', ifStart), depth = 0;
+    for (; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      if (src[i] === '}') { depth--; if (!depth) break; }
+    }
+    nhlRange = { start: ifStart, end: i };
+  }
   // 80+ band cap block (2026-10-28): a sanctioned rewrite site in the
-  // chat handler, immediately after the NFL deflation.
+  // chat handler, immediately after the NHL shave.
   const capAnchor = 'applyTopBandConfidenceCap(preCap)';
   const capIdx = src.indexOf(capAnchor);
   eq(capIdx >= 0, true, '80+ band cap application present');
@@ -156,9 +175,9 @@ function loggedFields(tag, sim) {
     }
     capRange = { start: ifStart, end: i };
   }
-  const allowed = lockRanges.concat([{ start: calStart, end: calEnd }, anchorRange, defRange, capRange]);
+  const allowed = lockRanges.concat([{ start: calStart, end: calEnd }, anchorRange, defRange, nhlRange, capRange]);
   const strays = writes.filter((k) => !allowed.some((r) => k > r.start && k < r.end));
-  eq(strays.length, 0, 'no pick.confidence rewrite outside sim lock + calibration + fifty stand + market anchor + NFL deflation + 80+ band cap');
+  eq(strays.length, 0, 'no pick.confidence rewrite outside sim lock + calibration + fifty stand + market anchor + NHL shave + 80+ band cap');
 
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
