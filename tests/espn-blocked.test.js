@@ -27,6 +27,7 @@ function extract(name) {
 
 eval(extract('isEspnBlockedStatus'));
 eval(extract('scoreboardDayStrs'));
+eval(extract('espnScoreboardUrl'));
 eval(extract('fetchScoreboardWindow'));
 
 // Stub network for the window test: one dead day, duplicate games otherwise.
