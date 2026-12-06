@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-06 8:47 AM ET',
+    title: 'WRITEUP GATE — A WRITEUP NAMING A DESIGNATED PLAYER NEVER LOGS',
+    notes: `The rule that an injured player is never named in a writeup has always been in the model's instructions, and the model kept breaking it — on the morning of Dec 6, four NFL writeups named Questionable players as playing before the daily scan caught them and the records were pulled. The rule is now enforced in code at the one place every pick passes through: before a pick logs, the finished writeup is checked against both teams' designated players — the league injuries feed (Questionable, Doubtful, Out, Day-To-Day) plus the roster's Injured Reserve designations the feed drops. A full-name hit returns the pick unlogged, and the game falls to the next pass for a fresh writeup. The check is full-name only; surnames alone are never matched, because they false-positive on ordinary words and on other players who share the surname. When the injury data itself cannot be pulled, the gate passes and logs the failure, matching the roster wiring's fail-open convention. Nothing about the simulation changes: Questionable and Day-To-Day players remain in the player pool and remain priced exactly as before — only the finished writeup is gated. Full test suite passing. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-03 7:37 AM ET',
     title: 'TODAYS BOARD BACK IN THE NAV — TEST SUITES REPAIRED',
     notes: `The Today's Board link is back in the site navigation. The member board page itself never went anywhere, but its link had dropped out of both menus — the shared network menu and the chat menu — in an earlier rebuild, leaving no path to the board from either menu. The link again sits first in the Sports section, ahead of Ask SAM, in both. Nothing else about the board changed. The same pass repaired the test suites that had gone stale against deliberate changes already in the build: the tuned basketball home-court values (CBB 3.2, NBA 2.1), the winner-first pick-alert wording when no line is available, the message queue's guest path after signed-in sends moved to background jobs, the removed NFL confidence shave (now pinned as removed), the NHL shave's place in the confidence-write census, and the injury report's 21-day injured-reserve window. Full suite: 84 of 84 green. Model stays 1.7.2.`,
@@ -15295,7 +15301,153 @@ __name222222222(findExistingPendingRecord, "findExistingPendingRecord");
 __name2222222222(findExistingPendingRecord, "findExistingPendingRecord");
 __name22222222222(findExistingPendingRecord, "findExistingPendingRecord");
 var _pendingLogLocks = /* @__PURE__ */ new Map();
+async function fetchDesignatedPlayers(league, team, env = null) {
+  // WRITEUP GATE data (2026-12-06): every player carrying an injury
+  // designation for this team — the league injuries feed (Questionable,
+  // Doubtful, Out, Day-To-Day, ...) plus the roster's Injured Reserve
+  // designations the feed drops. The writeup rule bans naming ANY of
+  // them; this list is what the logging gate checks the finished
+  // writeup against. Fail-open per source, matching fetchTeamRosterRaw:
+  // a source that errors contributes nothing and logs the failure.
+  const out = [];
+  const seen = new Set();
+  const add = (name, status) => {
+    const n = (name || "").trim();
+    if (!n) return;
+    const k = n.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ name: n, status: status || "Designated" });
+  };
+  try {
+    const key = normalizeLeague(league);
+    const path = ESPN_LEAGUE_PATHS[key];
+    if (!path || !team) return out;
+    try {
+      const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/injuries`, {}, { env });
+      if (res && res.ok) {
+        const data = await res.json();
+        const teamEntries = data.injuries || data.teams || [];
+        const teamQuery = matchName((team || "").trim());
+        if (teamQuery) {
+          const teamEntry = teamEntries.find((t) => {
+            const name = t.team?.displayName || t.team?.name || t.displayName || "";
+            const short = t.team?.shortDisplayName || t.team?.abbreviation || "";
+            return matchName(name).includes(teamQuery) || matchName(short).includes(teamQuery);
+          });
+          for (const inj of (teamEntry && teamEntry.injuries) || []) {
+            add(inj.athlete?.displayName || inj.athlete?.fullName || "", inj.status || inj.type?.description || "");
+          }
+        }
+      }
+    } catch (feedErr) {
+      console.error(`Writeup gate: injuries feed failed for "${team}" (${league}):`, feedErr.message);
+    }
+    try {
+      const matchedTeam = await resolveEspnTeam(path, team, env);
+      if (matchedTeam && matchedTeam.id) {
+        const rosterRes = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${matchedTeam.id}/roster`, {}, { env });
+        if (rosterRes && rosterRes.ok) {
+          const rosterData = await rosterRes.json();
+          const groups = (rosterData && rosterData.athletes) || [];
+          for (const g of groups) {
+            const items = g && Array.isArray(g.items) ? g.items : g && g.id ? [g] : [];
+            for (const a of items) {
+              if (isRosterIrDesignated(a)) add(a.displayName || a.fullName || a.shortName || "", "Injured Reserve");
+            }
+          }
+        }
+      }
+    } catch (irErr) {
+      console.error(`Writeup gate: roster IR pull failed for "${team}" (${league}):`, irErr.message);
+    }
+  } catch (err) {
+    console.error(`Writeup gate: designated-player pull failed for "${team}" (${league}):`, err.message);
+  }
+  return out;
+}
+__name(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name2(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name22(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name2222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name22222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name222222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name2222222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name22222222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name222222222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name2222222222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+__name22222222222(fetchDesignatedPlayers, "fetchDesignatedPlayers");
+function designatedNameInText(text, name) {
+  // Full-name match only (first + last), whitespace-flexible, bounded by
+  // non-letters so punctuation and suffixes (Jr., III) behave. Surname-only
+  // matching is deliberately NOT done — it false-positives on ordinary
+  // words and on other players who share the surname.
+  const tokens = (name || "").trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 2 || !text) return false;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(^|[^A-Za-z])${tokens.map(esc).join("\\s+")}([^A-Za-z]|$)`, "i");
+  return pattern.test(text);
+}
+__name(designatedNameInText, "designatedNameInText");
+__name2(designatedNameInText, "designatedNameInText");
+__name22(designatedNameInText, "designatedNameInText");
+__name222(designatedNameInText, "designatedNameInText");
+__name2222(designatedNameInText, "designatedNameInText");
+__name22222(designatedNameInText, "designatedNameInText");
+__name222222(designatedNameInText, "designatedNameInText");
+__name2222222(designatedNameInText, "designatedNameInText");
+__name22222222(designatedNameInText, "designatedNameInText");
+__name222222222(designatedNameInText, "designatedNameInText");
+__name2222222222(designatedNameInText, "designatedNameInText");
+__name22222222222(designatedNameInText, "designatedNameInText");
+async function writeupGateHit(pick, fullReplyText, env) {
+  // WRITEUP GATE (2026-12-06): the prompt's hard rule — a designated
+  // (injured) player is never named in a writeup — is enforced here in
+  // code, because the model writing the picks kept breaking it (four
+  // NFL writeups on 2026-12-06 named Questionable players as playing).
+  // Returns the first designated { name, status } found in the writeup,
+  // or null. Team sports only: individual sports have no injury report
+  // and their competitor names come from the matchup itself.
+  try {
+    if (!pick || !fullReplyText) return null;
+    const key = normalizeLeague(pick.league || "");
+    if (!ESPN_LEAGUE_PATHS[key]) return null;
+    if (["UFC", "NASCAR", "TENNIS", "ATP", "WTA", "GOLF", "LPGA"].includes(key)) return null;
+    const sides = String(pick.matchup || "").split(" vs ").map((s) => s.trim()).filter(Boolean);
+    if (sides.length !== 2) return null;
+    for (const side of sides) {
+      const designated = await fetchDesignatedPlayers(pick.league, side, env);
+      for (const d of designated) {
+        if (designatedNameInText(fullReplyText, d.name)) return d;
+      }
+    }
+  } catch (err) {
+    console.error("Writeup gate check failed:", err.message);
+  }
+  return null;
+}
+__name(writeupGateHit, "writeupGateHit");
+__name2(writeupGateHit, "writeupGateHit");
+__name22(writeupGateHit, "writeupGateHit");
+__name222(writeupGateHit, "writeupGateHit");
+__name2222(writeupGateHit, "writeupGateHit");
+__name22222(writeupGateHit, "writeupGateHit");
+__name222222(writeupGateHit, "writeupGateHit");
+__name2222222(writeupGateHit, "writeupGateHit");
+__name22222222(writeupGateHit, "writeupGateHit");
+__name222222222(writeupGateHit, "writeupGateHit");
+__name2222222222(writeupGateHit, "writeupGateHit");
+__name22222222222(writeupGateHit, "writeupGateHit");
 async function logBetToAirtable(env, pick, originalQuestion, provider, bettorUsername, fullReplyText) {
+  // WRITEUP GATE (2026-12-06): a writeup that names a designated
+  // (injured) player never logs — the pick returns unlogged and the
+  // game falls to the next pass for a fresh writeup.
+  const _gateHit = await writeupGateHit(pick, fullReplyText, env);
+  if (_gateHit) {
+    console.error(`WRITEUP GATE: blocked log for ${pick && pick.matchup} — designated player named in writeup: ${_gateHit.name} (${_gateHit.status})`);
+    return { logged: false };
+  }
   const _lockKey = `${provider}:${(pick && pick.matchup || "").toLowerCase().trim()}:${pick && pick.eventDate || ""}`;
   const _prior = _pendingLogLocks.get(_lockKey) || Promise.resolve();
   let _release;
