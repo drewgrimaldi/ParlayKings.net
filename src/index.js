@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-06 11:33 AM ET',
+    title: 'COLLEGE BASKETBALL SLATE NOW READS THE FULL DIVISION I SCHEDULE',
+    notes: `ESPN's mens-college-basketball scoreboard, called plainly, returns only a small featured subset — on 2026-12-06 it returned 4 games while the full Division I schedule held 41. The slate builder used the plain call, so 37 games (North Carolina-Butler, Missouri-Kansas, Tennessee-NC State, Ohio State-Maryland among them) never reached the board and were never analyzed. Every NCAAB scoreboard read now goes through espnScoreboardUrl(), which adds groups=50 (all of Division I) and limit=300 for that one path — the slate fetch, the schedule check, the rest-days fetch, and the grader's final-result fetch, so a game the board can offer is a game the system can also verify and grade. Every other league's scoreboard call is byte-identical to before. The sim, the pricing, the writeup gate, and calibration are untouched. Full test suite passing. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-06 9:52 AM ET',
     title: 'GATE FIX — "ACTIVE" PLAYERS ARE NOT DESIGNATED',
     notes: `ESPN's injuries feed also lists cleared players with the status "Active" — starters who were on the report earlier in the week and are now playing. The writeup gate's designated-player list swept every feed entry in without checking the status, so in the Dec 6 re-runs it blocked clean writeups for naming Brock Purdy, Saquon Barkley, Cameron Dicker, and Will Anderson Jr. — all "Active", all playing. The gate's own log lines named them; that is how this was found. The designated list now only takes entries whose status is an actual injury designation (Questionable, Doubtful, Out, Day-To-Day, Injured Reserve, PUP, NFI), and the roster marking from earlier today applies the same test, so an "Active" player is never marked NOT PLAYING either. The player pool, the pricing, and the simulation are untouched. Full test suite passing. Model stays 1.7.2.`,
@@ -9883,7 +9889,7 @@ async function findEspnTennisMatchInfo(league, sideA, sideB, env = null) {
     const dayResults = [];
     for (const dateStr of dayDates) {
       try {
-        const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dateStr}`, {}, { env });
+        const res = await fetchEspnWithRetry(espnScoreboardUrl(path, dateStr), {}, { env });
         if (!res || !res.ok) {
           dayResults.push([]);
           continue;
@@ -12938,7 +12944,7 @@ async function fetchEspnMarketOdds(env, pick) {
       const days = dates.length ? dates : [todayET().replace(/-/g, "")];
       for (const day of days) {
         try {
-          const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${day}`, {}, { env, timeoutMs: 5e3, cacheable: true });
+          const res = await fetchEspnWithRetry(espnScoreboardUrl(path, day), {}, { env, timeoutMs: 5e3, cacheable: true });
           if (!res || !res.ok) continue;
           const data = await res.json();
           for (const e of data.events || []) {
@@ -15202,12 +15208,21 @@ async function buildDailySlate(env, dateStr, opts) {
   return built;
 }
 
+function espnScoreboardUrl(path, dateParam) {
+  // ESPN's mens-college-basketball scoreboard defaults to a small featured
+  // subset — 4 games on 2026-12-06 against 41 on the full Division I
+  // schedule. Group 50 is all of Division I; without it most of the day's
+  // college basketball never reaches the slate, the schedule check, or the
+  // grader. (Drew's order, 2026-12-06.)
+  const base = `https://site.web.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dateParam}`;
+  return path === "basketball/mens-college-basketball" ? `${base}&groups=50&limit=300` : base;
+}
 async function fetchOneSlateLeague({ key, label }, env, dateStr, tennisSigs, pendingByProvider) {
     const path = ESPN_LEAGUE_PATHS[key];
     if (!path) return { games: [], error: null };
     try {
       const dateParam = dateStr.replace(/-/g, "");
-      const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dateParam}`, {}, { env, directFirst: true });
+      const res = await fetchEspnWithRetry(espnScoreboardUrl(path, dateParam), {}, { env, directFirst: true });
       if (!res || !res.ok) {
         return { games: [], error: `${label}: scoreboard unavailable${res && res.status ? ` (HTTP ${res.status})` : ""}` };
       }
@@ -16390,7 +16405,7 @@ async function findFinalResult(league, sideA, sideB, eventDateStr, env = null) {
       });
       for (const dateStr of dayDates) {
         try {
-          const res2 = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dateStr}`, {}, { env });
+          const res2 = await fetchEspnWithRetry(espnScoreboardUrl(path, dateStr), {}, { env });
           if (!res2 || !res2.ok) {
             dayResults.push([]);
             continue;

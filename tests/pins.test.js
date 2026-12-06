@@ -154,7 +154,7 @@ function eq(a, b, msg) {
   eq(src.includes('applyPinLines();'), true, 'lines applied after pins and list render');
   eq(src.includes('loadPins();\n  loadConvoList();'), true, 'init loads pins alongside list so lines replace dates');
   eq(src.includes('dates.join("-")'), false, 'no ESPN date-range URL (ESPN 400s on ranges)');
-  eq(src.includes('scoreboard?dates=${day}'), true, 'pinned lines fetch per-day scoreboards');
+  eq(src.includes('scoreboard?dates=${dateParam}'), true, 'pinned lines fetch per-day scoreboards');
   eq(src.includes('Math.abs(numSpread) <= 35'), true, 'spread fallback skips moneyline-shaped details');
 
   console.log(pass + ' passed, ' + fail + ' failed');
