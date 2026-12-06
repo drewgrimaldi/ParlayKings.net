@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-06 9:36 AM ET',
+    title: 'DESIGNATIONS NOW MARKED IN THE ROSTER THE MODEL READS',
+    notes: `Root cause of the Dec 6 writeup failures, traced in the code: the roster bundled into every simulation response — the list the model names its key players from — rendered each player as name and position only. The injury statuses were attached to the player objects for pricing, then thrown away by the roster formatter, so the model was told to name players from a list that never said which of them carried a designation, and it named the stars. The roster text now marks every designated player inline — name, position, designation, NOT PLAYING — and its closing instruction states that a marked player is not playing and must never be named. This is the same roster text the standalone roster tool returns, so both paths show it. The player pool, the pricing, and the simulation are untouched; the logging gate stays as the backstop. Full test suite passing. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-06 9:03 AM ET',
     title: 'DESIGNATED PLAYERS ARE NOT PLAYING — THE MODEL DIRECTION, STATED FLATLY',
     notes: `The writeup direction no longer states the injury rule as a vague don't-mention-anybody ban. It now states the fact of the game: a player carrying any injury designation — Questionable, Doubtful, Day-To-Day, Out, or Injured Reserve — is NOT PLAYING. Not probably out, not limited: not playing, not on the field, not available, not part of the matchup in any way. The key-player instruction in rule 2 now matches: the 2-4 named players on each side are chosen only from players carrying NO designation. The writeup is built entirely from the players who are actually playing, and the logging gate from earlier today stays in place as the backstop. Nothing about the simulation or the player pool changes. Full test suite passing. Model stays 1.7.2.`,
@@ -4055,10 +4061,11 @@ async function getTeamRoster({ league, team } = {}, env = null) {
     if (!data) return `No team matched "${team}" in ${league} on ESPN's current teams list (or no live roster source configured for this league).`;
     const lines = data.players.map((p) => {
       const pos = p.position?.abbreviation || p._group || "";
-      return `${p.fullName || p.displayName || "Unknown"}${pos ? ` (${pos})` : ""}`;
+      const desig = Array.isArray(p.injuries) && p.injuries[0] && p.injuries[0].status ? String(p.injuries[0].status).toUpperCase() : "";
+      return `${p.fullName || p.displayName || "Unknown"}${pos ? ` (${pos})` : ""}${desig ? ` \u2014 ${desig} \u2014 NOT PLAYING` : ""}`;
     });
     if (lines.length === 0) return `${data.team.displayName}: no roster data currently published by ESPN.`;
-    return `${data.team.displayName} CURRENT roster, ${lines.length} players \u2014 ${lines.join(", ")}. Only name players from this list. If a player you were thinking of naming is not in this list, they are not currently on this team \u2014 do not name them.`;
+    return `${data.team.displayName} CURRENT roster, ${lines.length} players \u2014 ${lines.join(", ")}. Only name players from this list. If a player you were thinking of naming is not in this list, they are not currently on this team \u2014 do not name them. A player marked NOT PLAYING carries an injury designation: he is NOT PLAYING in this game and must never be named.`;
   } catch (err) {
     console.error("ESPN roster fetch failed:", err.message);
     return "Live roster lookup is currently unavailable.";
