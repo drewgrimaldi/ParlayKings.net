@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-06 9:52 AM ET',
+    title: 'GATE FIX — "ACTIVE" PLAYERS ARE NOT DESIGNATED',
+    notes: `ESPN's injuries feed also lists cleared players with the status "Active" — starters who were on the report earlier in the week and are now playing. The writeup gate's designated-player list swept every feed entry in without checking the status, so in the Dec 6 re-runs it blocked clean writeups for naming Brock Purdy, Saquon Barkley, Cameron Dicker, and Will Anderson Jr. — all "Active", all playing. The gate's own log lines named them; that is how this was found. The designated list now only takes entries whose status is an actual injury designation (Questionable, Doubtful, Out, Day-To-Day, Injured Reserve, PUP, NFI), and the roster marking from earlier today applies the same test, so an "Active" player is never marked NOT PLAYING either. The player pool, the pricing, and the simulation are untouched. Full test suite passing. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-06 9:36 AM ET',
     title: 'DESIGNATIONS NOW MARKED IN THE ROSTER THE MODEL READS',
     notes: `Root cause of the Dec 6 writeup failures, traced in the code: the roster bundled into every simulation response — the list the model names its key players from — rendered each player as name and position only. The injury statuses were attached to the player objects for pricing, then thrown away by the roster formatter, so the model was told to name players from a list that never said which of them carried a designation, and it named the stars. The roster text now marks every designated player inline — name, position, designation, NOT PLAYING — and its closing instruction states that a marked player is not playing and must never be named. This is the same roster text the standalone roster tool returns, so both paths show it. The player pool, the pricing, and the simulation are untouched; the logging gate stays as the backstop. Full test suite passing. Model stays 1.7.2.`,
@@ -4061,7 +4067,7 @@ async function getTeamRoster({ league, team } = {}, env = null) {
     if (!data) return `No team matched "${team}" in ${league} on ESPN's current teams list (or no live roster source configured for this league).`;
     const lines = data.players.map((p) => {
       const pos = p.position?.abbreviation || p._group || "";
-      const desig = Array.isArray(p.injuries) && p.injuries[0] && p.injuries[0].status ? String(p.injuries[0].status).toUpperCase() : "";
+      const desig = Array.isArray(p.injuries) && p.injuries[0] && isDesignationStatus(p.injuries[0].status) ? String(p.injuries[0].status).toUpperCase() : "";
       return `${p.fullName || p.displayName || "Unknown"}${pos ? ` (${pos})` : ""}${desig ? ` \u2014 ${desig} \u2014 NOT PLAYING` : ""}`;
     });
     if (lines.length === 0) return `${data.team.displayName}: no roster data currently published by ESPN.`;
@@ -15314,6 +15320,16 @@ __name222222222(findExistingPendingRecord, "findExistingPendingRecord");
 __name2222222222(findExistingPendingRecord, "findExistingPendingRecord");
 __name22222222222(findExistingPendingRecord, "findExistingPendingRecord");
 var _pendingLogLocks = /* @__PURE__ */ new Map();
+function isDesignationStatus(status) {
+  // A feed entry is a DESIGNATION only when its status is an actual injury
+  // status. ESPN's injuries feed also carries cleared players with status
+  // "Active" (and "Probable" in some leagues) — those players ARE playing
+  // and must never be treated as designated. (2026-12-06: the writeup gate
+  // blocked four clean writeups because "Active" starters — Purdy, Barkley,
+  // Dicker, Will Anderson Jr. — were swept into the designated list.)
+  const s = String(status || "").toLowerCase().replace(/[^a-z]/g, "");
+  return ["questionable", "doubtful", "out", "daytoday", "dtd", "injuredreserve", "ir", "physicallyunabletoperform", "pup", "nonfootballinjury", "nfi", "outfortheseason"].includes(s);
+}
 async function fetchDesignatedPlayers(league, team, env = null) {
   // WRITEUP GATE data (2026-12-06): every player carrying an injury
   // designation for this team — the league injuries feed (Questionable,
@@ -15349,7 +15365,9 @@ async function fetchDesignatedPlayers(league, team, env = null) {
             return matchName(name).includes(teamQuery) || matchName(short).includes(teamQuery);
           });
           for (const inj of (teamEntry && teamEntry.injuries) || []) {
-            add(inj.athlete?.displayName || inj.athlete?.fullName || "", inj.status || inj.type?.description || "");
+            const st = inj.status || inj.type?.description || "";
+            if (!isDesignationStatus(st)) continue;
+            add(inj.athlete?.displayName || inj.athlete?.fullName || "", st);
           }
         }
       }
