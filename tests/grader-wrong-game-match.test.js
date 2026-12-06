@@ -33,7 +33,7 @@ eval(src.slice(pathsStart, pathsEnd));
 // Minifier helper used inside findFinalResult — identity stub.
 function __name22222222222(fn) { return fn; }
 
-for (const fn of ['stripDiacritics', 'matchName', 'namesLooselyMatch', 'looseMatchStrength', 'normalizeLeague', 'findFinalResult']) {
+for (const fn of ['stripDiacritics', 'matchName', 'namesLooselyMatch', 'looseMatchStrength', 'normalizeLeague', 'espnScoreboardUrl', 'findFinalResult']) {
   eval(extract(fn));
 }
 

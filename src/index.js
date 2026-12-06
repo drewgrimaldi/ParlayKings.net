@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-06 4:44 PM ET',
+    title: 'SIGNUP NOTICE NAMES THE RIGHT PURCHASE',
+    notes: `The signup page showed one notice for every redirect: "Create an account to complete your prediction pack purchase." A visitor signing up to buy Premium — the $25/month membership — was told they were buying a prediction pack, and a visitor bounced to signup from a non-purchase page was told they were completing a purchase at all. The notice now follows the redirect: Premium signups read "Create an account to complete your Premium membership purchase.", pack signups keep the prediction pack wording, and every other redirect reads "Create an account to continue." Nothing else on the page changed. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-06 11:33 AM ET',
     title: 'COLLEGE BASKETBALL SLATE NOW READS THE FULL DIVISION I SCHEDULE',
     notes: `ESPN's mens-college-basketball scoreboard, called plainly, returns only a small featured subset — on 2026-12-06 it returned 4 games while the full Division I schedule held 41. The slate builder used the plain call, so 37 games (North Carolina-Butler, Missouri-Kansas, Tennessee-NC State, Ohio State-Maryland among them) never reached the board and were never analyzed. Every NCAAB scoreboard read now goes through espnScoreboardUrl(), which adds groups=50 (all of Division I) and limit=300 for that one path — the slate fetch, the schedule check, the rest-days fetch, and the grader's final-result fetch, so a game the board can offer is a game the system can also verify and grade. Every other league's scoreboard call is byte-identical to before. The sim, the pricing, the writeup gate, and calibration are untouched. Full test suite passing. Model stays 1.7.2.`,
@@ -19493,6 +19499,10 @@ __name22222222222(loginPageHtml, "loginPageHtml");
 function signupPageHtml({ error, redirect = "" } = {}) {
   const encRedirect = redirect ? encodeURIComponent(redirect) : "";
   const loginLink = encRedirect ? `/login?redirect=${encRedirect}` : "/login";
+  const noticeText = !redirect ? ""
+    : redirect.indexOf("tier=premium") !== -1 ? "Create an account to complete your Premium membership purchase."
+    : redirect.indexOf("/buy") !== -1 ? "Create an account to complete your prediction pack purchase."
+    : "Create an account to continue.";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19546,7 +19556,7 @@ ${shareMetaTags()}
   <div class="tagline">Create your account</div>
   <form method="POST" action="/signup">
     ${redirect ? `<input type="hidden" name="redirect" value="${redirect.replace(/"/g, "&quot;")}">` : ""}
-    ${redirect ? `<div class="notice">Create an account to complete your prediction pack purchase.</div>` : ""}
+    ${noticeText ? `<div class="notice">${noticeText}</div>` : ""}
     ${error ? `<div class="error">${error}</div>` : ""}
     <label for="username">Username</label>
     <input type="text" id="username" name="username" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\\-]+" required autofocus>
