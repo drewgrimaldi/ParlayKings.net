@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-08 7:15 AM ET',
+    title: 'NHL GOALIE SAMPLE GATE NOW RECEIVES THE GAMES COUNT',
+    notes: `The confirmed starting goalie's save% was never used. getNHLConfirmedGoalieFactor asked the ESPN overview fetcher for savePct alone and passed "games" only as a season-strictness flag — a slot that controls how a requested stat is read, never one that requests it — so the games count came back empty on every call, the sample gate read it as 0 games, and every starter, 18-game starters included, was set aside as a thin sample with the goalie factor neutral. The sim trace carried the note "(thin sample — save% not used)" for both goalies in every NHL game, and the writeups narrated it as a data gap in the crease; the daily writeup scan flagged it four straight days before the wiring was traced. The fetcher call now requests "games" alongside "savePct", in the same shape the usage-leader path has always used, so the gate sees the real Regular Season games count: under 3 games the save% is still set aside, 3-9 games still shrinks toward the .905 league average, 10+ games counts at full weight. The gate math, the 0.8-1.25 clamp, and every other league are untouched. Verified live against ESPN before the change: Dustin Wolf's overview carries games in its stat names (Regular Season 18 games, .873 save%) — the data was always there; the request never asked for it. Full test suite passing. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-07 2:10 PM ET',
     title: 'DISCLAIMER GATE SCRIPT TAG REPAIRED',
     notes: `The landing page disclaimer gate added earlier today never appeared: the insertion that added the gate's script block consumed the landing page main script's closing tag, so the gate's script was swallowed as text inside the main script and never ran (the page itself reported a script parse error). The closing tag is restored — the main script closes, then the gate script runs on its own. Verified in a fresh browser with nothing stored: the gate appears on first load, "I Understand — Continue" dismisses it and stores the acknowledgement, and a reload keeps it gone. Model stays 1.7.2.`,
@@ -3205,7 +3211,7 @@ function nhlGoalieEffSavePct(savePct, games) {
 async function getNHLConfirmedGoalieFactor(env, goalie) {
   if (!goalie || !goalie.id) return null;
   try {
-    const stats = await fetchAthleteOverviewStats("hockey/nhl", String(goalie.id), ["savePct"], ["games"], env);
+    const stats = await fetchAthleteOverviewStats("hockey/nhl", String(goalie.id), ["savePct", "games"], ["games"], env);
     const val = stats ? stats.savePct : null;
     if (typeof val !== "number" || !isFinite(val)) return null;
     const games = stats && typeof stats.games === "number" ? stats.games : 0;
