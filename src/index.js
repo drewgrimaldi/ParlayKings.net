@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-10 9:37 PM ET',
+    title: 'WORKFLOW PAGE CLOSING LINE REMOVED',
+    notes: `The closing line of the admin workflow page — "Nothing here ever looks at a spread or a betting line..." — is removed. It overstated the pipeline the same way the About page did before tonight's fix: the simulation never looks at a line, but a market check before publishing can change which side gets published. Nothing else on the page changed. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-10 9:28 PM ET',
     title: 'WRITEUPS KEEP THEIR REAL STATS; ABOUT PAGE NOW MATCHES THE ENGINE',
     notes: `Two fixes. (1) The writeup text is no longer rewritten after the model writes it. Four places in the pick pipeline — the sim lock, the band calibration, the NHL shave, and the 80+ band cap — used to find-and-replace the old confidence number across the entire writeup whenever the logged number changed, so a real stat that happened to carry the same number (a team that won 68% of its recent home games) was silently changed to the pick's number. Those text rewrites are gone. The logged Confidence % still gets the sim-locked, calibrated, shaved, and capped number exactly as before; the prose stands as written. (2) The About page now matches the engine. It said SAM never looks at odds, full stop, under a "0 Betting Lines Used" tile. It now says the simulation never looks at spreads, odds, or betting lines, and that a market check before publishing can change which side gets published; the tile reads "25,000 Trials Per Simulation." Picks already logged are untouched — both fixes apply going forward. Full test suite passing. Model stays 1.7.2.`,
@@ -24445,8 +24451,6 @@ ${samNetworkNavHtml({ signedIn: !!session, isAdmin: isSlateAdmin(session), curre
   </div>
 
   <hr>
-
-  <p>Nothing here ever looks at a spread or a betting line, and nothing here ever runs on a matchup that couldn't be verified as real &mdash; every number on the board came out of a real simulation run against real stats for a real, currently scheduled game.</p>
 
   <div class="legend">
     <div class="item"><span class="swatch" style="background:#4CAF7D;"></span>account / session</div>
