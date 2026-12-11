@@ -2,13 +2,14 @@
 //
 // Drew's rule: the logged pick stays tied to reality. When a market line
 // exists, the market favorite is the pick by default. The model may take
-// the other side only inside a narrow dissent zone — the dog priced at
-// 45% implied or better (a near-even game) with the sim's claimed edge
-// over the market at 10 points or less. Outside the zone, the logging
-// layer flips the pick to the favorite and states the favorite's implied
-// number. The bars come from the model's own graded record: sided picks
-// hit 62% in the current era vs 43% for fades; fades priced under 40%
-// implied hit 27%; fades claiming a 15+ point edge hit 32%.
+// the other side only inside the dissent window — the dog priced at
+// 40% implied or better with the sim's claimed edge over the market at
+// 15 points or less. Outside the window, the logging layer flips the
+// pick to the favorite and states the favorite's implied number. The
+// window ran at 45% / 10 points from 2026-10-13 until Drew widened it
+// on 2026-12-10. The bars come from the model's own graded record:
+// sided picks hit 62% in the current era vs 43% for fades; fades priced
+// under 40% implied hit 27%; fades claiming a 15+ point edge hit 32%.
 //
 // Layers pinned here:
 //  - marketAnchorDecision: the pure gate.
@@ -75,9 +76,11 @@ check('sided with the favorite -> keep', (() => { const d = marketAnchorDecision
 check('exactly 50 implied -> keep (sided)', marketAnchorDecision(pick(55), snap(50, 50)).action === 'keep');
 check('dissent zone: 47 implied, gap 8 -> keep', (() => { const d = marketAnchorDecision(pick(55), snap(47, 53)); return d.action === 'keep' && d.dissent === true && d.gap === 8; })());
 check('dissent zone edge: 46 implied, gap 10 -> keep', marketAnchorDecision(pick(56), snap(46, 54)).action === 'keep');
-check('dissent floor: exactly 45 implied, gap 9 -> keep', marketAnchorDecision(pick(54), snap(45, 55)).action === 'keep');
-check('gap 13 on a 47 dog -> flip', (() => { const d = marketAnchorDecision(pick(60), snap(47, 53)); return d.action === 'flip' && d.favName === 'Favorite Team' && d.favImplied === 53; })());
-check('44 implied dog -> flip even with a modest gap', marketAnchorDecision(pick(52), snap(44, 56)).action === 'flip');
+check('dissent floor: exactly 40 implied, gap 9 -> keep', marketAnchorDecision(pick(49), snap(40, 60)).action === 'keep');
+check('gap 13 on a 47 dog -> keep (window widened 2026-12-10)', (() => { const d = marketAnchorDecision(pick(60), snap(47, 53)); return d.action === 'keep' && d.dissent === true && d.gap === 13; })());
+check('gap 16 on a 47 dog -> flip', (() => { const d = marketAnchorDecision(pick(63), snap(47, 53)); return d.action === 'flip' && d.favName === 'Favorite Team' && d.favImplied === 53; })());
+check('44 implied dog -> keep (window widened 2026-12-10)', marketAnchorDecision(pick(52), snap(44, 56)).action === 'keep');
+check('39 implied dog -> flip (below the widened floor)', marketAnchorDecision(pick(52), snap(39, 61)).action === 'flip');
 check('long shot: 58 claimed on a 34 dog -> flip', marketAnchorDecision(pick(58), snap(34, 66)).action === 'flip');
 check('flip needs a named favorite', marketAnchorDecision(pick(58), snap(34, 66, '')).action === 'keep');
 check('fraction confidence is normalized (0.57 vs 47 -> gap 10, keep)', marketAnchorDecision(pick(0.57), snap(47, 53)).action === 'keep');
@@ -99,7 +102,7 @@ check('all three Notes call sites carry the anchor prefix', (src.match(/notesWit
 
 // --- prompt rule ---
 check('prompt carries the MARKET ANCHOR rule', src.includes('MARKET ANCHOR: when a market line is available for the matchup in front of you'));
-check('prompt states the 45% / 10-point dissent bars', src.includes('at least a 45% implied chance') && src.includes('no more than 10 points'));
+check('prompt states the 40% / 15-point dissent bars', src.includes('gives your side at least a 40% implied chance (a live underdog, not a long shot)') && src.includes("your sim's edge over the market price on that side is no more than 15 points"));
 check('prompt states the flip-side presentation', src.includes('present the market\'s implied price as the pick\'s basis'));
 
 // --- private diagnostics ---
