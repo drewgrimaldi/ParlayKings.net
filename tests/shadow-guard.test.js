@@ -133,11 +133,12 @@ const noted = appendShadowGuardToNotes('prefix', { verdict: 'pass', v: 1 });
 check('notes append writes SHADOWGUARD block', noted.startsWith('prefix\n---SHADOWGUARD---') && JSON.parse(noted.split('---SHADOWGUARD---')[1]).verdict === 'pass');
 check('notes append no-ops without a verdict', appendShadowGuardToNotes('prefix', null) === 'prefix' && appendShadowGuardToNotes('prefix', {}) === 'prefix');
 
-// 18. Wiring: the verdict is computed in the logger BEFORE the live gate
-// decision line, and the notes builder writes the block.
+// 18. Wiring: the verdict is computed in the logger, and since 2026-12-10
+// there is no live gate at all — the shadow guard is the only judge left
+// and it changes nothing. The notes builder writes the block.
 const sgAt = src.indexOf('pick._shadowGuard = _sg');
 const gateAt = src.indexOf('const _dec = marketAnchorDecision(pick, _snap)');
-check('shadow verdict computed in logger before the live gate', sgAt !== -1 && gateAt !== -1 && sgAt < gateAt);
+check('shadow verdict computed in logger; no live gate follows it', sgAt !== -1 && gateAt === -1);
 check('shadow guard reads the fetched book odds fallback', src.includes('if (!_sgBook && pick._marketOdds) _sgBook = pick._marketOdds;'));
 check('notes builder appends the shadow block', src.includes('out = appendShadowGuardToNotes(out, pick._shadowGuard);'));
 check('shadow function never assigns to the judged pick', !/origPick\.(winner|confidence)\s*=/.test(extractFn('shadowGuardDecision')));

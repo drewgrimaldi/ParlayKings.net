@@ -1,24 +1,23 @@
-// Market anchor tests (2026-10-13).
+// Market anchor tests (2026-10-13; rewritten 2026-12-10).
 //
-// Drew's rule: the logged pick stays tied to reality. When a market line
-// exists, the market favorite is the pick by default. The model may take
-// the other side only inside a narrow dissent zone — the dog priced at
-// 45% implied or better (a near-even game) with the sim's claimed edge
-// over the market at 10 points or less. Outside the zone, the logging
-// layer flips the pick to the favorite and states the favorite's implied
-// number. The bars come from the model's own graded record: sided picks
-// hit 62% in the current era vs 43% for fades; fades priced under 40%
-// implied hit 27%; fades claiming a 15+ point edge hit 32%.
+// Drew's order 2026-12-10: the small window is gone and the model plays
+// the game. The market price is information in front of the model before
+// it decides; on every game the model itself answers whether the market
+// is right or the simulation and the data are. Nothing at logging moves
+// the pick — no dissent bars, no flip to the favorite, no anchor note.
+// marketAnchorDecision survives only as the shadow guard's reference
+// judge (shadow mode, changes nothing), so its pure-function checks
+// stay. The historical diagnostics checks also stay: records from the
+// anchor era still carry their flip notes and must keep classifying.
 //
 // Layers pinned here:
-//  - marketAnchorDecision: the pure gate.
-//  - Wiring: the gate runs inside _logBetToAirtableInner next to the
-//    force-side rule, and the flip note rides into the Notes prefix at
-//    all three notesWithReplyAndOdds call sites.
-//  - Prompt: the MARKET ANCHOR instruction tells the model the same rule
-//    upstream so flips at logging stay rare.
+//  - marketAnchorDecision: the pure decision function (shadow use only).
+//  - Wiring: the logger NEVER applies it to the pick — no flip block,
+//    no anchor note assignment inside _logBetToAirtableInner.
+//  - Prompt: THE GAME instruction carries the new rule; the old MARKET
+//    ANCHOR rule and its 45% / 10-point bars are absent.
 //  - Private diagnostics: flips / sided / dissent tokens for the hidden
-//    TRACK RECORD context.
+//    TRACK RECORD context (historical records).
 
 const fs = require('fs');
 const src = fs.readFileSync(__dirname + '/../src/index.js', 'utf8');
@@ -87,20 +86,23 @@ check('fraction confidence flip case (0.62 vs 41 -> flip)', marketAnchorDecision
 check('anchorPrefix passes through without a note', anchorPrefix('pre', {}) === 'pre');
 check('anchorPrefix appends the note', anchorPrefix('pre', { _anchorNote: 'NOTE' }).includes('NOTE'));
 
-// --- wiring in the logging layer ---
+// --- wiring in the logging layer: the gate must NOT run here ---
 const innerStart = src.indexOf('async function _logBetToAirtableInner');
 const innerEnd = src.indexOf('async function fetchGradedHistoryRecords', innerStart);
 const inner = src.slice(innerStart, innerEnd);
-check('gate runs inside _logBetToAirtableInner', inner.includes('marketAnchorDecision(pick, _snap)'));
-check('gate skips declared 50/50 picks', inner.includes('!isFiftyFiftyWinner(pick.winner)'));
-check('flip rewrites winner + confidence and stamps the note', inner.includes('`Market anchor: pick follows the market favorite') && inner.includes('`Polymarket anchor: pick follows the Polymarket favorite'));
-check('flip confidence floors at 51', inner.includes('Math.max(51, Math.round(_dec.favImplied))'));
+check('logger never applies the decision to the pick', !inner.includes('marketAnchorDecision(pick, _snap)'));
+check('no flip block in the logger', !inner.includes('_dec.action === "flip"') && !inner.includes("_dec.action === 'flip'"));
+check('no flip note stamped in the logger', !inner.includes('pick follows the market favorite') && !inner.includes('pick follows the Polymarket favorite'));
+check('no anchor note or flip context assigned in the logger', !inner.includes('pick._anchorNote =') && !inner.includes('pick._anchorFlip ='));
+check('shadow guard still runs in the logger', inner.includes('shadowGuardDecision('));
 check('all three Notes call sites carry the anchor prefix', (src.match(/notesWithReplyAndOdds\(anchorPrefix\(/g) || []).length === 3);
 
 // --- prompt rule ---
-check('prompt carries the MARKET ANCHOR rule', src.includes('MARKET ANCHOR: when a market line is available for the matchup in front of you'));
-check('prompt states the 45% / 10-point dissent bars', src.includes('at least a 45% implied chance') && src.includes('no more than 10 points'));
-check('prompt states the flip-side presentation', src.includes('present the market\'s implied price as the pick\'s basis'));
+check('prompt carries THE GAME rule', src.includes('THE GAME — MARKET VS. SIMULATION: when a market price is available for the matchup in front of you, it is information, not an order'));
+check('prompt states the market base rate', src.includes('right roughly 63 to 65% of the time'));
+check('prompt states the pick stands', src.includes('your pick stands exactly as you make it'));
+check('old MARKET ANCHOR rule is gone from the prompt', !src.includes('MARKET ANCHOR: when a market line is available for the matchup in front of you'));
+check('old 45% / 10-point dissent bars are gone from the prompt', !src.includes('your side at least a 45% implied chance (a near-even game, not a long shot)') && !src.includes('present the market\'s implied price as the pick\'s basis — never state a below-50 sim split'));
 
 // --- private diagnostics ---
 const flipNotes = 'Auto-logged from ai.grimaldi.tv (SAM 1.6) \u00B7 Market anchor: pick follows the market favorite Favorite Team (59% implied); the sim had Dog Team at 62% (market 41% implied), outside the dissent zone. \u00B7 Q: test\n---FULL-REPLY---\nx\n---ODDSLINE---{"bookmakerTitle":"DK","winnerPrice":140,"winnerImplied":41,"otherName":"Favorite Team","otherPrice":-160,"otherImplied":59}';

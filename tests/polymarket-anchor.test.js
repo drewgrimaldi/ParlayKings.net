@@ -96,8 +96,8 @@ check('POLYLINE stores winner orientation + slug', notes.includes('---POLYLINE--
 
 // --- wiring in the bundle ---
 check('logger stashes the Polymarket price at logging time', src.includes('await fetchPolymarketSnap(env, pick)') && src.includes('polymarket stash failed'));
-check('anchor reads the stashed Polymarket snap first (no liquidity gate)', src.includes('let _snap = pick._polymarket || null;'));
-check('sportsbook text parse remains the fallback', src.includes('_snap = parseOpeningLineFromText(fullReplyText);'));
+check('logger no longer reads the snap for a gate (the model plays the game, 2026-12-10)', !src.includes('let _snap = pick._polymarket || null;'));
+check('sportsbook text parse remains for the shadow guard', src.includes('_sgBook = parseOpeningLineFromText(fullReplyText);'));
 check('flip note names Polymarket when it drove the flip', src.includes('Polymarket anchor: pick follows the Polymarket favorite'));
 check('polyline stored on every pick (re-oriented + marked on flips)', src.includes('const poly = flipped ? reorientSnapshotForFlip(pick._polymarket, pick._anchorFlip) : pick._polymarket;'));
 check('series map covers the slate leagues', src.includes('NFL: [12185]') && src.includes('NCAAF: [12756]') && src.includes('WNBA: [10105]') && src.includes('UFC: [38]') && src.includes('TENNIS: [10365, 10366]'));
