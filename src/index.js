@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-10 9:28 PM ET',
+    title: 'WRITEUPS KEEP THEIR REAL STATS; ABOUT PAGE NOW MATCHES THE ENGINE',
+    notes: `Two fixes. (1) The writeup text is no longer rewritten after the model writes it. Four places in the pick pipeline — the sim lock, the band calibration, the NHL shave, and the 80+ band cap — used to find-and-replace the old confidence number across the entire writeup whenever the logged number changed, so a real stat that happened to carry the same number (a team that won 68% of its recent home games) was silently changed to the pick's number. Those text rewrites are gone. The logged Confidence % still gets the sim-locked, calibrated, shaved, and capped number exactly as before; the prose stands as written. (2) The About page now matches the engine. It said SAM never looks at odds, full stop, under a "0 Betting Lines Used" tile. It now says the simulation never looks at spreads, odds, or betting lines, and that a market check before publishing can change which side gets published; the tile reads "25,000 Trials Per Simulation." Picks already logged are untouched — both fixes apply going forward. Full test suite passing. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-08 7:15 AM ET',
     title: 'NHL GOALIE SAMPLE GATE NOW RECEIVES THE GAMES COUNT',
     notes: `The confirmed starting goalie's save% was never used. getNHLConfirmedGoalieFactor asked the ESPN overview fetcher for savePct alone and passed "games" only as a season-strictness flag — a slot that controls how a requested stat is read, never one that requests it — so the games count came back empty on every call, the sample gate read it as 0 games, and every starter, 18-game starters included, was set aside as a thin sample with the goalie factor neutral. The sim trace carried the note "(thin sample — save% not used)" for both goalies in every NHL game, and the writeups narrated it as a data gap in the crease; the daily writeup scan flagged it four straight days before the wiring was traced. The fetcher call now requests "games" alongside "savePct", in the same shape the usage-leader path has always used, so the gate sees the real Regular Season games count: under 3 games the save% is still set aside, 3-9 games still shrinks toward the .905 league average, 10+ games counts at full weight. The gate math, the 0.8-1.25 clamp, and every other league are untouched. Verified live against ESPN before the change: Dustin Wolf's overview carries games in its stat names (Regular Season 18 games, .873 save%) — the data was always there; the request never asked for it. Full test suite passing. Model stays 1.7.2.`,
@@ -12767,25 +12773,17 @@ function lockPickToSimulation(pick, sim, replyText) {
   if (winnerPct == null) {
     winnerPct = sim.winPctA >= sim.winPctB ? sim.winPctA : sim.winPctB;
   }
-  const otherPct = 100 - winnerPct;
-  const oldConf = pick.confidence;
   pick.teamAWinPct = sim.winPctA;
   pick.teamBWinPct = sim.winPctB;
   pick.confidence = winnerPct;
-  let text = replyText || "";
-  if (typeof oldConf === "number" && oldConf !== winnerPct) {
-    text = text.split(`${oldConf}%`).join(`${winnerPct}%`);
-  }
-  text = text.replace(/(\d{1,3})%([^%]{0,90}?)(\d{1,3})%/g, (full, a, mid, b) => {
-    const na = parseInt(a, 10);
-    const nb = parseInt(b, 10);
-    if (na + nb === 100) return full;
-    if (!/to|and|vs/i.test(mid)) return full;
-    if (na === winnerPct) return `${a}%${mid}${otherPct}%`;
-    if (nb === winnerPct) return `${otherPct}%${mid}${b}%`;
-    return full;
-  });
-  return { pick, text };
+  // The writeup text is never rewritten (2026-12-10): this function used to
+  // find-and-replace the model's stated percentage across the whole reply,
+  // which also rewrote real stat percentages that happened to match it (a
+  // "won 68% of recent home games" line became the pick's number). Only the
+  // logged Confidence % field is locked to the sim; the prose stands as
+  // written. The same rule applies to the band calibration, the NHL shave,
+  // and the 80+ band cap in the chat handler — fields change, text does not.
+  return { pick, text: replyText || "" };
 }
 __name(lockPickToSimulation, "lockPickToSimulation");
 __name2(lockPickToSimulation, "lockPickToSimulation");
@@ -24061,7 +24059,6 @@ ${sim.why}`;
           const calibrated = applyBandCalibration(rawConfidence, finalCalibrationParams);
           const calibratedConfidence = calibrated.pct;
           if (calibratedConfidence !== rawConfidence) {
-            cleanText = cleanText.split(`${rawConfidence}%`).join(`${calibratedConfidence}%`);
             console.log(`Band calibration: ${actualProvider} raw confidence ${rawConfidence}% \u2192 calibrated ${calibratedConfidence}% (band ${calibrated.bucketLabel}, n=${calibrated.bucketN})`);
           }
           pick.confidence = calibratedConfidence;
@@ -24070,7 +24067,6 @@ ${sim.why}`;
           const preShave = pick.confidence;
           const shavedConfidence = applyNhlCalibrationShave(preShave);
           if (shavedConfidence !== preShave) {
-            cleanText = cleanText.split(`${preShave}%`).join(`${shavedConfidence}%`);
             console.log(`NHL calibration shave: ${actualProvider} confidence ${preShave}% -> ${shavedConfidence}%`);
             pick.confidence = shavedConfidence;
           }
@@ -24079,7 +24075,6 @@ ${sim.why}`;
           const preCap = pick.confidence;
           const cappedConfidence = applyTopBandConfidenceCap(preCap);
           if (cappedConfidence !== preCap) {
-            cleanText = cleanText.split(`${preCap}%`).join(`${cappedConfidence}%`);
             console.log(`80+ band cap: ${actualProvider} confidence ${preCap}% -> ${cappedConfidence}%`);
             pick.confidence = cappedConfidence;
           }
@@ -24245,12 +24240,12 @@ ${samNetworkNavHtml({ signedIn: !!session, isAdmin: isSlateAdmin(session), curre
   <img src="/icon.jpg" alt="Parlay Kings" style="width:96px;height:96px;border-radius:16px;object-fit:contain;background:#000;margin-bottom:8px;">
   <div class="flag-strip"><span class="r"></span><span class="w"></span><span class="b"></span></div>
 
-  <h1>Built different. <span class="red">No gambling lines, ever.</span></h1>
+  <h1>Built different. <span class="red">The sim runs on stats alone.</span></h1>
 
-  <p>SAM doesn't look at spreads, odds, or betting lines &mdash; not once, not as a sanity check, not in the background. Every prediction comes from head-to-head player profiles and core analytics: stats, matchup history, and the breakdowns that actually decide a fight or a game.</p>
+  <p>SAM's simulation never looks at spreads, odds, or betting lines. Every prediction starts from head-to-head player profiles and core analytics: stats, matchup history, and the breakdowns that actually decide a fight or a game. Before a pick is published, a market check can change which side gets published.</p>
 
   <div class="stats">
-    <div class="stat"><div class="num">0</div><div class="label">Betting Lines Used</div></div>
+    <div class="stat"><div class="num">25,000</div><div class="label">Trials Per Simulation</div></div>
     <div class="stat"><div class="num">100%</div><div class="label">Stat-Based</div></div>
     <div class="stat"><div class="num">Detroit</div><div class="label">HQ</div></div>
   </div>

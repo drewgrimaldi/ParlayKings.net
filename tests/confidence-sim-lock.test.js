@@ -76,6 +76,16 @@ function loggedFields(tag, sim) {
     null);
   eq(h.confidence, 0.68, 'tag-fallback path logs sim %');
 
+  // Writeup text is never rewritten (2026-12-10): a real stat percentage
+  // that happens to equal the model's stated confidence keeps its value,
+  // and a prose split that does not sum to 100 is left as written. Only
+  // the logged Confidence % field locks to the sim.
+  const rp = { league: 'NBA', matchup: 'Alpha vs Beta', winner: 'Alpha', confidence: 68, eventDate: '2026-09-12', teamAWinPct: null, teamBWinPct: null };
+  const prose = 'Alpha won 68% of recent home games. The early split reads 68% to 30%.';
+  const lockedText = lockPickToSimulation(rp, { nameA: 'Alpha', winPctA: 61, nameB: 'Beta', winPctB: 39 }, prose);
+  eq(rp.confidence, 61, 'field locks to sim % when prose disagrees');
+  eq(lockedText.text, prose, 'writeup text returned unchanged');
+
   // Structural guard: every pick.confidence write in the bundle must live
   // inside a sim-locking function (lockPickToSimulation /
   // applyTennisFiftyFiftyLock), the sanctioned band-calibration block,
