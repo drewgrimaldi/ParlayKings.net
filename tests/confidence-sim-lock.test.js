@@ -93,11 +93,12 @@ function loggedFields(tag, sim) {
   // ever writes the honest 50/50 coin-flip values), or the sanctioned
   // non-tennis force-side (forceNonTennisSide, which only ever writes 51%
   // for the higher sim side — Drew's standing rule, no non-tennis 50/50s),
-  // The market-anchor flip inside _logBetToAirtableInner was a sanctioned
-  // write site from 2026-10-13 until Drew removed it on 2026-12-10 (the
-  // small window is gone; the model plays the game). It must stay out:
-  // no logger code may rewrite the pick's winner or confidence against
-  // the market again.
+  // or the sanctioned market-anchor flip inside _logBetToAirtableInner
+  // (Drew's market-anchor rule, 2026-10-13: when a pick fades the market
+  // outside the narrow dissent zone, the logged pick flips to the market
+  // favorite and the confidence becomes the favorite's implied number,
+  // floored at 51 — the pick's basis is the market, so its number is the
+  // market's, stated openly in the record's anchor note).
   // The calibration block is a deliberate bounded exception: sim lock sets the
   // number first, then band calibration may pull it DOWN toward the band's
   // historical hit rate — never up (down-only clamp inside
@@ -117,7 +118,7 @@ function loggedFields(tag, sim) {
   }
   const calBlock = calStart >= 0 ? src.slice(calStart, calEnd) : '';
   const anchorComment = src.indexOf('// Market anchor (2026-10-13): keep the logged pick');
-  eq(anchorComment >= 0, false, 'market anchor stays removed from the logger (2026-12-10)');
+  eq(anchorComment >= 0, true, 'market-anchor gate block present in the logger');
   let anchorRange = { start: -2, end: -1 };
   if (anchorComment >= 0) {
     const ifStart = src.indexOf('if (pick && !isFiftyFiftyWinner(pick.winner)) {', anchorComment);

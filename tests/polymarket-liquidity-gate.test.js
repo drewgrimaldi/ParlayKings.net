@@ -101,12 +101,9 @@ check('priv regex matches the Polymarket flip note', !!polyNote.match(anchorRe))
 const pm = polyNote.match(anchorRe);
 check('priv regex extracts sim conf + dog implied from a Polymarket note', !!pm && pm[1] === '53' && pm[2] === '40');
 
-// --- Wiring: since 2026-12-10 no gate reads the snap at all — the price is
-// stored with its liquidity metrics for measurement, and the model plays
-// the game. (From 2026-12-03 to 2026-12-10 the anchor used any matched
-// price, ungated by qualification.)
-check('no anchor source selection remains in the logger', !src.includes('let _snap = pick._polymarket || null;') && !src.includes('anchorQualified !== false'));
-check('logger never stashes flip context (no flips since 2026-12-10)', !src.includes('pick._anchorFlip = {'));
+// --- Wiring: since 2026-12-03 the anchor uses any matched Polymarket price; liquidity is stored measurement only
+check('anchor source selection is not qualification-gated', src.includes('let _snap = pick._polymarket || null;') && !src.includes('anchorQualified !== false'));
+check('flip context is stashed for re-orientation', src.includes('pick._anchorFlip = {'));
 const py = fs.readFileSync(__dirname + '/../../daily_record.py', 'utf8');
 check('daily_record.py ANCHOR_RE covers Polymarket flips', py.includes('Polymarket anchor: pick follows the Polymarket favorite'));
 
