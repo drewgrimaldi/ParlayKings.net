@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-13 10:51 AM ET',
+    title: 'GEMINI HYDROGEN BACKUP — SAME RUNDOWN, SECOND DOOR',
+    notes: `Drew's order (2026-12-13): wire the Gemini backup back up. If every Meta key fails — the case Drew named is the Meta API stopping for payment — the request no longer errors out: the same rundown runs on Gemini Hydrogen (gemini-4-hydrogen) through Google's OpenAI-compatible chat completions endpoint, using the GEMINI_API_KEY / GEMINI_API_KEY_BACKUP worker secrets that stayed bound after the single-model cleanup. Same system prompt, same TOOLS_OPENAI, same tool loop — callMeta now takes its request function as a parameter and Meta stays the default — same sim, same logging into the same book under the same version stamp. The response reports failedOver: true when the backup answered. Meta stays the only primary model and the only Airtable provider target; the backup is a failover door only, never a picker option, and it changes nothing on a healthy Meta day. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-10 10:11 PM ET',
     title: 'THE WINDOW GETS BIGGER — DISSENT AT 40% AND 15 POINTS',
     notes: `Drew's order: the anchor stays, and the small window the pick has to fit gets bigger. The dissent bars move from a 45% implied floor and a 10-point claimed-edge cap (where they ran since 2026-10-13) to a 40% implied floor and a 15-point cap — in the system prompt's anchor rule and in the logging gate alike, so the model is told the same window the gate enforces. More of the model's own calls now stand: a dissent priced at 40 to 44% implied, or claiming an edge of 11 to 15 points, is kept instead of flipped to the favorite. The measured leaks stay outside: under 40% implied (27% historically) still flips, and a claimed edge past 15 (32% historically) still flips. Unchanged: the flip itself (favorite's implied number, floored at 51, anchor note on the record), the market of record (any matched Polymarket price, sportsbook fallback), the shadow guard, calibration with 0.40 shrinkage, and grading. Tests updated to pin the new bars; full suite passing. Model stays 1.7.2.`
@@ -12103,6 +12109,8 @@ __name22222222222(buildHistoryContext, "buildHistoryContext");
 var SPARK_MODEL = "muse-spark-1.3-contributor";
 var SPARK_URL = "https://api.meta.ai/v1/chat/completions";
 var SPARK_REASONING_EFFORT = "high";
+var GEMINI_MODEL = "gemini-4-hydrogen";
+var GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 function normalizeProvider(raw) {
   return "meta";
 }
@@ -12255,6 +12263,24 @@ __name22222222(metaApiKeys, "metaApiKeys");
 __name222222222(metaApiKeys, "metaApiKeys");
 __name2222222222(metaApiKeys, "metaApiKeys");
 __name22222222222(metaApiKeys, "metaApiKeys");
+function geminiApiKeys(env) {
+  return [
+    { key: env.GEMINI_API_KEY, label: "gemini-primary" },
+    { key: env.GEMINI_API_KEY_BACKUP, label: "gemini-backup" }
+  ].filter((k) => k.key);
+}
+__name(geminiApiKeys, "geminiApiKeys");
+__name2(geminiApiKeys, "geminiApiKeys");
+__name22(geminiApiKeys, "geminiApiKeys");
+__name222(geminiApiKeys, "geminiApiKeys");
+__name2222(geminiApiKeys, "geminiApiKeys");
+__name22222(geminiApiKeys, "geminiApiKeys");
+__name222222(geminiApiKeys, "geminiApiKeys");
+__name2222222(geminiApiKeys, "geminiApiKeys");
+__name22222222(geminiApiKeys, "geminiApiKeys");
+__name222222222(geminiApiKeys, "geminiApiKeys");
+__name2222222222(geminiApiKeys, "geminiApiKeys");
+__name22222222222(geminiApiKeys, "geminiApiKeys");
 function keysForProvider(provider, env) {
   return metaApiKeys(env);
 }
@@ -12286,7 +12312,7 @@ __name222222222(missingKeyVar, "missingKeyVar");
 __name2222222222(missingKeyVar, "missingKeyVar");
 __name22222222222(missingKeyVar, "missingKeyVar");
 
-async function callMeta(apiKey, message, env) {
+async function callMeta(apiKey, message, env, requestFn) {
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
     { role: "user", content: message }
@@ -12301,7 +12327,7 @@ async function callMeta(apiKey, message, env) {
   const META_BUDGET_MS = 150 * 1e3;
   const thoughts = [];
   let lastSim = null;
-  let response = await requestMeta(apiKey, messages);
+  let response = await (requestFn || requestMeta)(apiKey, messages);
   let choice = response?.choices?.[0]?.message;
   if (choice?.reasoning_content) thoughts.push(choice.reasoning_content);
   let toolCalls = choice?.tool_calls || [];
@@ -12334,7 +12360,7 @@ ${r.toolResult}`);
       messages.push({ role: "tool", tool_call_id: r.call.id, content: r.toolResult });
     }
     const overBudget = Date.now() - metaStartedAt > META_BUDGET_MS;
-    response = await requestMeta(apiKey, messages, overBudget);
+    response = await (requestFn || requestMeta)(apiKey, messages, overBudget);
     choice = response?.choices?.[0]?.message;
     if (choice?.reasoning_content) thoughts.push(choice.reasoning_content);
     toolCalls = overBudget ? [] : choice?.tool_calls || [];
@@ -12401,6 +12427,55 @@ __name22222222(requestMeta, "requestMeta");
 __name222222222(requestMeta, "requestMeta");
 __name2222222222(requestMeta, "requestMeta");
 __name22222222222(requestMeta, "requestMeta");
+async function requestGemini(apiKey, messages, noTools) {
+  // GEMINI HYDROGEN BACKUP (Drew's order, 2026-12-13): Google's
+  // OpenAI-compatible chat completions endpoint, so the body, the
+  // TOOLS_OPENAI schema, and the response shape are identical to
+  // requestMeta — only the door (URL, model, key) changes.
+  const TRANSIENT_STATUSES = [429, 502, 503, 504];
+  const attempt = async () => {
+    const geminiResponse2 = await fetch(GEMINI_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey
+      },
+      body: JSON.stringify({
+        model: GEMINI_MODEL,
+        messages,
+        ...noTools ? {} : { tools: TOOLS_OPENAI },
+        reasoning_effort: SPARK_REASONING_EFFORT,
+        temperature: 0.2,
+        stream: false
+      }),
+      signal: AbortSignal.timeout(120e3)
+    });
+    return geminiResponse2;
+  };
+  let geminiResponse = await attempt();
+  if (!geminiResponse.ok && TRANSIENT_STATUSES.includes(geminiResponse.status)) {
+    console.error(`Gemini backup returned transient status ${geminiResponse.status} — retrying once after a short pause.`);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    geminiResponse = await attempt();
+  }
+  if (!geminiResponse.ok) {
+    const errorText = await geminiResponse.text();
+    throw new Error(`Gemini API returned status ${geminiResponse.status}: ${errorText}`);
+  }
+  return await geminiResponse.json();
+}
+__name(requestGemini, "requestGemini");
+__name2(requestGemini, "requestGemini");
+__name22(requestGemini, "requestGemini");
+__name222(requestGemini, "requestGemini");
+__name2222(requestGemini, "requestGemini");
+__name22222(requestGemini, "requestGemini");
+__name222222(requestGemini, "requestGemini");
+__name2222222(requestGemini, "requestGemini");
+__name22222222(requestGemini, "requestGemini");
+__name222222222(requestGemini, "requestGemini");
+__name2222222222(requestGemini, "requestGemini");
+__name22222222222(requestGemini, "requestGemini");
 function extractReplyText(provider, data) {
   return data?.choices?.[0]?.message?.content || "No response generated.";
 }
@@ -23988,7 +24063,7 @@ SAM will now appear on your iPhone home screen just like a native app!`;
           });
         }
         const actualProvider = provider;
-        const failedOver = false;
+        let failedOver = false;
         let apiKeys = keysForProvider(actualProvider, env);
         if (apiKeys.length === 0) {
           throw new Error(`${missingKeyVar(provider)} is missing from your Cloudflare Worker variables.`);
@@ -24019,6 +24094,29 @@ User question: ${message}` : message}`;
           } catch (err) {
             keyErrors.push(`${label} key failed (${err.message})`);
             if (chatDeadlineExceeded()) return chatDeadlineResponse();
+          }
+        }
+        if (!data) {
+          // GEMINI HYDROGEN BACKUP (Drew's order, 2026-12-13): every Meta
+          // key failed — a payment stop on the Meta API is the case this
+          // exists for — so the same rundown runs on Gemini Hydrogen
+          // instead of erroring out. Same prompt, same tools, same sim,
+          // same book; only the model door changes.
+          const geminiKeys = geminiApiKeys(env);
+          for (const { key, label } of geminiKeys) {
+            try {
+              const result = await callMeta(key, augmentedMessage, env, requestGemini);
+              data = result.response;
+              thinkingText = result.thinkingText;
+              lastSim = result.lastSim || null;
+              usedKey = label;
+              failedOver = true;
+              console.log("Meta API failed on all keys — Gemini Hydrogen backup answered this request.");
+              break;
+            } catch (err) {
+              keyErrors.push(`${label} key failed (${err.message})`);
+              if (chatDeadlineExceeded()) return chatDeadlineResponse();
+            }
           }
         }
         if (!data) {

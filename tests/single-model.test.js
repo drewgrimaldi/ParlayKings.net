@@ -1,8 +1,10 @@
-// Single-model check: SAM 1.6 (Meta / Muse Spark 1.3) is the only model.
-// Asserts the provider-target list has exactly one entry, the chat has no
-// model picker UI at all (no dropdown, no label, no picker JS), the dead
-// Gemini/Grok model stacks are gone, and the history-records KV cache
-// helper exists.
+// Single-model check: SAM (Meta / Muse Spark 1.3) is the only primary
+// model. Asserts the provider-target list has exactly one entry, the chat
+// has no model picker UI at all (no dropdown, no label, no picker JS),
+// the dead Grok stack and the old native-Gemini stack stay gone, and the
+// history-records KV cache helper exists. The Gemini Hydrogen backup
+// (Drew's order, 2026-12-13) is a failover-only request path, not a
+// second primary: section 7 pins its shape.
 // Runs under plain node.
 const fs = require('fs');
 const path = require('path');
@@ -43,12 +45,14 @@ eq(postChangelog.includes('toggleModelPicker'), false, 'toggleModelPicker remove
 eq(postChangelog.includes('function setProvider('), false, 'setProvider removed');
 eq(postChangelog.includes('model-picker-label'), false, 'no picker label element outside changelog');
 
-// 3. Dead model stacks are gone (function definitions; changelog history may name them)
-for (const dead of ['callGemini', 'requestGemini', 'geminiApiKeys', 'callGrok', 'requestGrok']) {
+// 3. Dead model stacks stay gone (function definitions; changelog history
+//    may name them). The Hydrogen backup is NOT the old native stack: it
+//    reuses TOOLS_OPENAI through the OpenAI-compatible endpoint, so
+//    TOOLS_GEMINI stays deleted and there is still no callGemini.
+for (const dead of ['callGemini', 'callGrok', 'requestGrok']) {
   eq(src.includes('function ' + dead + '('), false, 'dead function removed: ' + dead);
 }
 eq(src.includes('var TOOLS_GEMINI'), false, 'TOOLS_GEMINI removed');
-eq(src.includes('var GEMINI_MODEL'), false, 'GEMINI_MODEL removed');
 
 // 4. No user-facing multi-model copy remains outside changelog history
 eq(postChangelog.includes('whichever you picked'), false, 'no "whichever you picked" copy outside changelog');
@@ -63,6 +67,19 @@ const fph = fnBody('fetchPredictionHistory');
 eq(fph.includes('fetchGradedHistoryRecords(env, provider)'), true, 'fetchPredictionHistory uses the cached helper');
 eq(fph.includes('history:graded:'), false, 'cache key lives in the helper, not the caller');
 eq(src.includes('expirationTtl: 600'), true, 'history cache has a 10-minute TTL');
+
+// 7. Gemini Hydrogen backup (Drew's order, 2026-12-13): failover only.
+//    Present, pointed at Hydrogen on the OpenAI-compatible endpoint, and
+//    wired into the chat handler behind the Meta key loop — while Meta
+//    stays the default request function inside callMeta.
+eq(src.includes('var GEMINI_MODEL = "gemini-4-hydrogen"'), true, 'GEMINI_MODEL is gemini-4-hydrogen');
+eq(src.includes('var GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"'), true, 'GEMINI_URL is the OpenAI-compatible endpoint');
+eq(src.includes('async function requestGemini(apiKey, messages, noTools)'), true, 'requestGemini exists');
+eq(src.includes('function geminiApiKeys(env)'), true, 'geminiApiKeys exists');
+const cmBody = fnBody('callMeta');
+eq(cmBody.includes('requestFn || requestMeta'), true, 'callMeta defaults to requestMeta');
+eq(src.indexOf('const geminiKeys = geminiApiKeys(env);') > src.indexOf('const callModel = callMeta;'), true, 'backup is tried after the Meta key loop');
+eq(src.includes('callMeta(key, augmentedMessage, env, requestGemini)'), true, 'backup runs the same callMeta loop on requestGemini');
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
