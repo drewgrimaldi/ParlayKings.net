@@ -28,15 +28,27 @@ for (const fn of ['pollBgJobs', 'renderBgJob', 'enqueueBgJob', 'ensurePushSub'])
 let thinkingShown = false;
 const aiMsgs = [];
 const typedCalls = [];
+const msgBox = {
+  children: [],
+  appendChild(el) { this.children.push(el); },
+  querySelector(sel) {
+    const m = /\[data-bgjob-rendered="([^"]+)"\]/.exec(sel);
+    if (!m) return null;
+    return this.children.find((c) => c.attrs && c.attrs['data-bgjob-rendered'] === m[1]) || null;
+  },
+};
 const document = {
   getElementById(id) {
     if (id === 'thinking') {
       return thinkingShown ? { remove() { thinkingShown = false; } } : null;
     }
     if (id === 'input') return { value: '', style: {}, focus() {} };
+    if (id === 'messages') return msgBox;
     return null;
   },
-  createElement() { return { appendChild() {}, setAttribute() {}, classList: { add() {}, remove() {} } }; },
+  createElement() {
+    return { attrs: {}, style: {}, appendChild() {}, setAttribute(k, v) { this.attrs[k] = v; }, classList: { add() {}, remove() {} } };
+  },
 };
 function showThinking() { thinkingShown = true; }
 function addMsg(who, text) { if (who === 'user') userMsgs.push(text); else aiMsgs.push(text); }
@@ -91,6 +103,8 @@ function reset() {
   aiMsgs.length = 0;
   userMsgs.length = 0;
   typedCalls.length = 0;
+  msgBox.children.length = 0;
+  for (const k in store) delete store[k];
   conversationHistory = [];
   seenBgJobs = {};
   renderedBgJobs = {};
@@ -140,6 +154,32 @@ function reset() {
   await drain();
   eq(thinkingShown, false, 'failed enqueue clears dots');
   eq(aiMsgs.some((m) => m.indexOf('nope') >= 0), true, 'failed enqueue explains why');
+
+  // 5. REGRESSION (2026-12-13): a second render path reaching for the
+  // same finished job (Drew's duplicate "Hello" replies) draws nothing —
+  // the single-flight claim lives in renderBgJob itself.
+  reset();
+  fetchScript = [{ body: { jobs: [doneJob] } }];
+  pollBgJobs();
+  await drain(150);
+  eq(typedCalls.length, 1, 'done job renders once via the poll');
+  await renderBgJob(doneJob);
+  eq(typedCalls.length, 1, 'second render path for the same job draws nothing');
+  eq(conversationHistory.length, 1, 'duplicate render adds no second history turn');
+
+  // 6. Same duplicate attempt, but the flag maps were wiped between the
+  // two paths (page state reset) — the DOM marker still blocks it.
+  reset();
+  fetchScript = [{ body: { jobs: [doneJob] } }];
+  pollBgJobs();
+  await drain(150);
+  eq(typedCalls.length, 1, 'first render lands before the flag wipe');
+  seenBgJobs = {};
+  renderedBgJobs = {};
+  startedBgJobs = {};
+  await renderBgJob(doneJob);
+  eq(typedCalls.length, 1, 'DOM marker blocks the re-render after the flag wipe');
+  eq(conversationHistory.length, 1, 'wiped-flag duplicate adds no history turn');
 
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

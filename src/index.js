@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-13 1:39 PM ET',
+    title: 'ONE ANSWER, DRAWN ONCE',
+    notes: `Drew's report (2026-12-13): he sent "Hello" once and the page drew the same reply twice — reasoning header, answer, everything. Verified in the live store first: exactly one background job ran and exactly one turn was saved, so the doubling was in the page, not the pipeline. Every path that draws a finished job (the watcher poll, the reopen sweep, the notification-tap fallback) passes through the one renderBgJob function, but each path kept its own claim flags, and when the flags disagreed two paths drew the same answer — the same failure family as the 2026-11-10 duplicates, one layer down. The claim now lives in renderBgJob itself: a job id renders at most once per page, claimed synchronously before the first await and stamped as a hidden DOM marker so the claim survives a flag-map reset. Nothing else changed — same jobs, same saves, same replies. Covered by tests/bg-poll.test.js (new cases 5-6: a second render path for the same job draws nothing, including after the flag maps are wiped). Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-13 10:51 AM ET',
     title: 'GEMINI HYDROGEN BACKUP — SAME RUNDOWN, SECOND DOOR',
     notes: `Drew's order (2026-12-13): wire the Gemini backup back up. If every Meta key fails — the case Drew named is the Meta API stopping for payment — the request no longer errors out: the same rundown runs on Gemini Hydrogen (gemini-4-hydrogen) through Google's OpenAI-compatible chat completions endpoint, using the GEMINI_API_KEY / GEMINI_API_KEY_BACKUP worker secrets that stayed bound after the single-model cleanup. Same system prompt, same TOOLS_OPENAI, same tool loop — callMeta now takes its request function as a parameter and Meta stays the default — same sim, same logging into the same book under the same version stamp. The response reports failedOver: true when the backup answered. Meta stays the only primary model and the only Airtable provider target; the backup is a failover door only, never a picker option, and it changes nothing on a healthy Meta day. Model stays 1.7.2.`
@@ -25491,6 +25497,33 @@ ${sportsbookDrawerHtml()}
     }
   }
   async function renderBgJob(j) {
+    // SINGLE-FLIGHT AT THE FUNNEL (2026-12-13, Drew's report): one
+    // "Hello" drew the same reply twice on his phone — reasoning header,
+    // answer, everything. The server held exactly one job and one saved
+    // turn, so two page paths drew the same finished job: every render
+    // path (watcher poll, reopen sweep, notification-tap fallback) kept
+    // its own claim flags, and when the flags disagreed the answer drew
+    // twice. The claim now lives HERE, in the one function every path
+    // passes through: a job id renders at most once per page, claimed
+    // synchronously before the first await, and stamped as a hidden DOM
+    // marker so the claim is visible even if the flag maps reset.
+    try {
+      if (j && j.id) {
+        const box = document.getElementById("messages");
+        if (box && typeof box.querySelector === "function") {
+          if (box.querySelector('[data-bgjob-rendered="' + j.id + '"]')) {
+            renderedBgJobs[j.id] = 1;
+            return;
+          }
+          if (typeof document.createElement === "function") {
+            const marker = document.createElement("div");
+            marker.setAttribute("data-bgjob-rendered", j.id);
+            marker.style.display = "none";
+            box.appendChild(marker);
+          }
+        }
+      }
+    } catch (e) {}
     const d = (j && j.result) || {};
     if (d.paywall) {
       addPaywallMsg(d);
