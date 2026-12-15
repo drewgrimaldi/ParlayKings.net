@@ -12112,7 +12112,7 @@ __name22222222(buildHistoryContext, "buildHistoryContext");
 __name222222222(buildHistoryContext, "buildHistoryContext");
 __name2222222222(buildHistoryContext, "buildHistoryContext");
 __name22222222222(buildHistoryContext, "buildHistoryContext");
-var SPARK_MODEL = "muse-spark-1.3-contributor";
+var SPARK_MODEL = "muse-spark-1.3";
 var SPARK_URL = "https://api.meta.ai/v1/chat/completions";
 var SPARK_REASONING_EFFORT = "high";
 var GEMINI_MODEL = "gemini-4-hydrogen";
