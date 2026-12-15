@@ -20294,15 +20294,18 @@ __name22222222222(fulfillStripeCheckoutSession, "fulfillStripeCheckoutSession");
 async function verifyStripeEvent(env, rawBody, sigHeader) {
   if (env.STRIPE_WEBHOOK_SECRET && sigHeader) {
     const validSig = await verifyStripeSignature(rawBody, sigHeader, env.STRIPE_WEBHOOK_SECRET);
-    if (!validSig) {
-      console.error("Stripe webhook: signature verification failed.");
-      return null;
+    if (validSig) {
+      try {
+        return JSON.parse(rawBody);
+      } catch (err) {
+        return null;
+      }
     }
-    try {
-      return JSON.parse(rawBody);
-    } catch (err) {
-      return null;
-    }
+    // A second Stripe endpoint posts to this same URL with its own signing
+    // secret (the "SAM unlock" endpoint), so a local mismatch is not proof of
+    // a forgery — fall through to retrieval verification below, which is how
+    // that endpoint's events verified before the secret was set (2026-12-14).
+    console.error("Stripe webhook: local signature check failed; falling back to event retrieval.");
   }
   let parsed;
   try {
