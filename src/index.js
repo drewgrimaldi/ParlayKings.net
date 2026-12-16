@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-16 9:58 AM ET',
+    title: 'PREMIUM UNLOCKS ONLY ON A PAID CHECKOUT',
+    notes: `Drew's order (2026-12-16) after an account was found holding Premium it never paid for. The hole: the Stripe webhook unlocked Premium on checkout.session.completed without ever checking the session was actually paid, the purchase-return check accepted a merely complete session the same way, and a purchase event with no amount on it defaulted to the Premium tier. All three are closed \u2014 an unlock now requires Stripe to report the checkout paid (or no payment required), and an event with no amount unlocks nothing. The unearned Premium was removed from the account that held it. Paying members are unaffected: a paid checkout unlocks exactly as before. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-16 8:32 AM ET',
     title: 'GET 5 FREE PICKS DAILY',
     notes: `Drew's copy call (2026-12-16): the hero button now says Get 5 Free Picks Daily — the daily is the point. Model stays 1.7.2.`
@@ -20117,7 +20123,7 @@ __name2222222222(stripeGuestUsername, "stripeGuestUsername");
 __name22222222222(stripeGuestUsername, "stripeGuestUsername");
 function inferStripeTier(amountCents, metadataTier) {
   if (metadataTier && CREDIT_TIERS[metadataTier]) return metadataTier;
-  if (amountCents == null) return "premium";
+  if (amountCents == null) return null;
   const matched = Object.entries(CREDIT_TIERS).find(([, cfg]) => cfg.amountCents === amountCents);
   if (matched) return matched[0];
   if (amountCents >= 2e3) return "premium";
@@ -20285,7 +20291,7 @@ async function fulfillStripeCheckoutSession(env, sessionId) {
   if (!sessionId || !/^cs_(live|test)_[A-Za-z0-9]+$/.test(sessionId)) return false;
   const checkoutSession = await stripeApiGet(env, `checkout/sessions/${encodeURIComponent(sessionId)}`);
   if (!checkoutSession || checkoutSession.object !== "checkout.session") return false;
-  if (checkoutSession.payment_status !== "paid" && checkoutSession.status !== "complete") return false;
+  if (checkoutSession.payment_status !== "paid" && checkoutSession.payment_status !== "no_payment_required") return false;
   let periodEndUnix = null;
   if (checkoutSession.mode === "subscription" && checkoutSession.subscription) {
     const subId = typeof checkoutSession.subscription === "string" ? checkoutSession.subscription : checkoutSession.subscription.id;
@@ -22810,6 +22816,10 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
       }
       if (event.type === "checkout.session.completed") {
         const checkoutSession = event.data && event.data.object || {};
+        if (checkoutSession.payment_status !== "paid" && checkoutSession.payment_status !== "no_payment_required") {
+          console.error("Stripe webhook: checkout.session.completed without a paid payment_status \u2014 no unlock.", { id: checkoutSession.id, payment_status: checkoutSession.payment_status });
+          return new Response("ok", { status: 200 });
+        }
         let email = stripeEmailFromObject(checkoutSession);
         let customerId = typeof checkoutSession.customer === "string" ? checkoutSession.customer : checkoutSession.customer && checkoutSession.customer.id;
         let periodEndUnix = null;
