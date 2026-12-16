@@ -52,7 +52,8 @@ const names = ['isParlayLandingHost', 'landingHtmlForHost', 'landingEtToday', 'l
   'boardPickFromRecord', 'boardChooseDate', 'boardBandRates', 'boardRankDay',
   'boardVisiblePicks', 'buildLandingBoard', 'teamLogoPair', 'etParts', 'fmtStartET', 'startTimeOf', 'startMsOf', 'sortByStartMs'];
 const code = names.map(extractFn).join('\n');
-eval('var LANDING_HTML = ' + JSON.stringify(EMBEDDED_HTML) + ';\n' + code +
+const freeBoardPicksDecl = src.match(/^var FREE_BOARD_PICKS = \d+;$/m)[0];
+eval('var LANDING_HTML = ' + JSON.stringify(EMBEDDED_HTML) + ';\n' + freeBoardPicksDecl + '\n' + code +
   '\n;global.__x = { isParlayLandingHost, landingHtmlForHost, buildLandingPayload, landingAddDays, buildLandingBoard, todayET };');
 const X = global.__x;
 
@@ -104,17 +105,19 @@ const records = [
   rec(today, 'NCAAF', 'Epsilon vs Zeta', 'Epsilon', 71, 'Pending'),
   rec(today, 'TENNIS', 'Eta vs Theta', 'Eta', 69, 'Pending'),
   rec(today, 'NHL', 'Iota vs Kappa', 'Iota', 66, 'Pending'),
+  rec(today, 'NBA', 'Omicron vs Pi', 'Omicron', 64, 'Pending'),
+  rec(today, 'NHL', 'Rho vs Sigma', 'Rho', 63, 'Pending'),
   rec(yday, 'NBA', 'Lambda vs Mu', 'Lambda', 80, 'Win'),
   rec(yday, 'NBA', 'Nu vs Xi', 'Nu', 62, 'Loss')
 ];
 const p = X.buildLandingPayload(records);
 check('payload ok', p.ok === true);
-check('payload board is today with all 5 picks', p.boardDate === today && p.boardCount === 5 && p.todayCount === 5);
-check('free picks are the top 3 in full', p.freePicks.length === 3 && p.freePicks[0].pick === 'Alpha' && p.freePicks[0].confidence === 78);
+check('payload board is today with all 7 picks', p.boardDate === today && p.boardCount === 7 && p.todayCount === 7);
+check('free picks are the top 5 in full', p.freePicks.length === 5 && p.freePicks[0].pick === 'Alpha' && p.freePicks[0].confidence === 78);
 check('locked slate has the other 2 games', p.slate.length === 2 && p.slateTotal === 2);
 check('locked slate carries league + matchup ONLY', p.slate.every((s) => Object.keys(s).sort().join(',') === 'league,matchup'));
 check('payload slate carries no pick or confidence fields', JSON.stringify(p.slate).indexOf('"pick"') === -1 && JSON.stringify(p.slate).indexOf('confidence') === -1);
-check('season counts every record', p.season.total === 7 && p.season.wins === 1 && p.season.losses === 1 && p.season.pending === 5);
+check('season counts every record', p.season.total === 9 && p.season.wins === 1 && p.season.losses === 1 && p.season.pending === 7);
 check('daily shows yesterday at 50%', p.daily.some((d) => d.date === yday && d.wins === 1 && d.losses === 1 && d.pct === 50));
 
 // empty book: no crash, no invented board
@@ -123,11 +126,11 @@ check('empty book payload is ok with an empty board', empty.ok === true && empty
 
 // --- in-place unlock through the board gate ---
 const full = X.buildLandingBoard(records, true);
-check('unlock: premium sees every pick in place', full.ok === true && full.date === today && full.picks.length === 5 && full.locked.length === 0);
+check('unlock: premium sees every pick in place', full.ok === true && full.date === today && full.picks.length === 7 && full.locked.length === 0);
 check('unlock: premium picks carry winner + confidence', full.picks.every((p) => typeof p.pick === 'string' && p.pick.length > 0 && typeof p.confidence === 'number'));
 check('unlock: picks carry analysis + result summary for the in-place view', full.picks.every((p) => typeof p.analysis === 'string' && typeof p.resultSummary === 'string'));
 const free = X.buildLandingBoard(records, false);
-check('unlock: free member gets the free three plus locked rows', free.picks.length === 3 && free.locked.length === 2);
+check('unlock: free member gets the free five plus locked rows', free.picks.length === 5 && free.locked.length === 2);
 check('unlock: free locked rows carry league + matchup ONLY', free.locked.every((s) => Object.keys(s).sort().join(',') === 'league,matchup'));
 check('unlock: empty book stays empty', X.buildLandingBoard([], true).picks.length === 0);
 

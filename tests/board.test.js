@@ -5,7 +5,7 @@
 // boardVisiblePicks() output only, and for locked games that output is
 // { league, matchup } — the premium pick, confidence, and analysis
 // must not exist anywhere in what a free browser receives. These tests
-// pin that gate, the free-3 selection (same confidence-band ranking
+// pin that gate, the free-five selection (same confidence-band ranking
 // the landing page states publicly), and the empty-board fallback.
 
 const fs = require('fs');
@@ -45,6 +45,7 @@ for (const fn of ['boardConfPct', 'boardResultSummaryOf', 'boardAnalysisOf', 'bo
   'boardSeasonRecord', 'boardRoomForLeague', 'boardRoomHref', 'boardFilterByLeague']) {
   eval(extractFn(fn));
 }
+eval(src.match(/^var FREE_BOARD_PICKS = \d+;$/m)[0]);
 // boardRenderHtml + samNetworkNavHtml/Css are exercised as source-level
 // checks below (they need the full page environment to run).
 
@@ -75,21 +76,23 @@ const day = [
   { league: 'NBA', matchup: 'C vs D', pick: 'Charlie', confidence: 76, result: 'Pending', analysis: 'SECRET ANALYSIS CHARLIE', resultSummary: '' },
   { league: 'NHL', matchup: 'E vs F', pick: 'Echo', confidence: 75, result: 'Pending', analysis: 'SECRET ANALYSIS ECHO', resultSummary: '' },
   { league: 'NFL', matchup: 'G vs H', pick: 'GolfPremium', confidence: 85, result: 'Pending', analysis: 'SECRET ANALYSIS GOLF', resultSummary: '' },
-  { league: 'NFL', matchup: 'I vs J', pick: 'IndiaPremium', confidence: 84, result: 'Pending', analysis: 'SECRET ANALYSIS INDIA', resultSummary: '' }
+  { league: 'NFL', matchup: 'I vs J', pick: 'IndiaPremium', confidence: 84, result: 'Pending', analysis: 'SECRET ANALYSIS INDIA', resultSummary: '' },
+  { league: 'NFL', matchup: 'K vs L', pick: 'JuliettPremium', confidence: 83, result: 'Pending', analysis: 'SECRET ANALYSIS JULIETT', resultSummary: '' },
+  { league: 'NFL', matchup: 'M vs N', pick: 'KiloPremium', confidence: 82, result: 'Pending', analysis: 'SECRET ANALYSIS KILO', resultSummary: '' }
 ];
 const free = boardVisiblePicks(day, false, rates);
-check('free sees exactly 3 visible', free.visible.length === 3);
+check('free sees exactly 5 visible', free.visible.length === 5);
 check('free locked count = rest', free.locked.length === 2);
-check('free-3 are the hot-band picks, not the raw-confidence leaders',
-  free.visible.map((p) => p.pick).join(',') === 'Alpha,Charlie,Echo');
+check('free five are the band-ranked top five',
+  free.visible.map((p) => p.pick).join(',') === 'Alpha,Charlie,Echo,GolfPremium,IndiaPremium');
 check('locked entries carry ONLY league + matchup',
   free.locked.every((l) => Object.keys(l).sort().join(',') === 'league,matchup'));
 const freeJson = JSON.stringify(free);
-check('no premium pick name anywhere in free payload', !freeJson.includes('GolfPremium') && !freeJson.includes('IndiaPremium'));
-check('no premium confidence anywhere in free payload', !freeJson.includes('85') && !freeJson.includes('84'));
-check('no premium analysis anywhere in free payload', !freeJson.includes('SECRET ANALYSIS GOLF') && !freeJson.includes('SECRET ANALYSIS INDIA'));
+check('no locked pick name anywhere in free payload', !freeJson.includes('JuliettPremium') && !freeJson.includes('KiloPremium'));
+check('no locked confidence anywhere in free payload', !freeJson.includes('"confidence":83') && !freeJson.includes('"confidence":82'));
+check('no locked analysis anywhere in free payload', !freeJson.includes('SECRET ANALYSIS JULIETT') && !freeJson.includes('SECRET ANALYSIS KILO'));
 const prem = boardVisiblePicks(day, true, rates);
-check('premium sees all 5, none locked', prem.visible.length === 5 && prem.locked.length === 0);
+check('premium sees all 7, none locked', prem.visible.length === 7 && prem.locked.length === 0);
 check('premium payload includes analysis', JSON.stringify(prem).includes('SECRET ANALYSIS GOLF'));
 
 // --- empty-board date choice ---
@@ -121,7 +124,7 @@ check('room map: WTA -> Tennis', boardRoomForLeague('WTA').url.includes('tennis.
 check('room map: unknown league -> no room', boardRoomForLeague('Soccer') === null);
 check('room href goes through the SSO handoff', boardRoomHref('NHL').startsWith('/sso/handoff?to='));
 // The filter runs AFTER the gate: a free member filtering by a league
-// outside their free three still sees zero full picks from that league.
+// outside their free five still sees zero full picks from that league.
 const gatedFree = boardVisiblePicks(day, false, rates);
 const nbaOnly = boardFilterByLeague(gatedFree.visible, gatedFree.locked, 'NBA');
 check('filter narrows visible+locked by league', nbaOnly.visible.every(p => p.league === 'NBA') && nbaOnly.locked.every(p => p.league === 'NBA'));
