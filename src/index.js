@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-16 7:21 PM ET',
+    title: 'EVERY FREE CONVERSATION COUNTS; OUT MEANS PREMIUM',
+    notes: `Drew's order (2026-12-16): the free Ask SAM allowance \u2014 3 a day \u2014 now counts every conversation message, not only messages that produce a pick. Before this change the daily counter only moved when a pick was generated, so a free account could chat all day for nothing. Now each message from a free account or a guest charges the day's allowance; a paid pack credit is still charged only when a pick is produced, and an already-logged pick served from the record still costs nothing, per the standing rule. When the allowance is gone, the reply is Drew's line \u2014 "Sign up for premium to access" \u2014 with the Premium buy link attached. Premium and lifetime accounts are untouched. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-16 9:58 AM ET',
     title: 'PREMIUM UNLOCKS ONLY ON A PAID CHECKOUT',
     notes: `Drew's order (2026-12-16) after an account was found holding Premium it never paid for. The hole: the Stripe webhook unlocked Premium on checkout.session.completed without ever checking the session was actually paid, the purchase-return check accepted a merely complete session the same way, and a purchase event with no amount on it defaulted to the Premium tier. All three are closed \u2014 an unlock now requires Stripe to report the checkout paid (or no payment required), and an event with no amount unlocks nothing. The unearned Premium was removed from the account that held it. Paying members are unaffected: a paid checkout unlocks exactly as before. Model stays 1.7.2.`
@@ -19913,7 +19919,7 @@ __name222222222(checkPredictionAllowance, "checkPredictionAllowance");
 __name2222222222(checkPredictionAllowance, "checkPredictionAllowance");
 __name22222222222(checkPredictionAllowance, "checkPredictionAllowance");
 function paywallResponse(predictionsLeft, isGuest = false) {
-  const replyMsg = isGuest ? "ParlayKings predictions are for members only. Create a free account, then grab a pack or go Premium below to unlock every pick. Premium is a subscription to the Drew Grimaldi Podcast plus full sports analysis. ParlayKings is not a gambling site: no wagers taken, no winnings paid." : "Your account doesn't include predictions. Grab a pack below \u2014 5-packs and 10-packs never expire, or go unlimited with Premium \u2014 $25/month, renews automatically, cancel anytime.";
+  const replyMsg = isGuest ? "ParlayKings predictions are for members only. Create a free account, then grab a pack or go Premium below to unlock every pick. Premium is a subscription to the Drew Grimaldi Podcast plus full sports analysis. ParlayKings is not a gambling site: no wagers taken, no winnings paid." : "Sign up for premium to access";
   return new Response(JSON.stringify({
     reply: replyMsg,
     paywall: true,
@@ -24283,16 +24289,24 @@ ${sim.why}`;
             if (oddsSuffix) replyWithOdds += oddsSuffix;
           }
         }
-        if (predictionDeduction && session?.bettorRecordId && pick) {
+        // Drew's order (2026-12-16): every conversation counts against the
+        // free daily allowance, not just messages that produce a pick, so a
+        // free-allowance deduction is applied for any chat message. A paid
+        // pack credit is still charged only when a pick is produced.
+        const freeAllowanceDeduction = predictionDeduction && Object.prototype.hasOwnProperty.call(predictionDeduction, "free_predictions_used_today");
+        if (predictionDeduction && session?.bettorRecordId && (pick || freeAllowanceDeduction)) {
           ctx.waitUntil(updateBettorRecord(env, session.bettorRecordId, predictionDeduction));
         }
         const finalReply = replyWithOdds;
-        // A refusal or failed call produces no pick: never charge for it.
-        // The non-peek allowance above pre-decrements by one, so add it back for display.
+        // Display: the non-peek allowance above pre-decrements by one. Under
+        // Drew's 2026-12-16 rule a free-allowance deduction is a real charge
+        // for any message, so the add-back now applies only when a paid pack
+        // credit was staged but no pick was produced.
         const chargedForPrediction = !!pick;
-        const finalPredictionsLeft = allowance != null ? (chargedForPrediction || allowance.predictionsLeft >= 999 ? allowance.predictionsLeft : allowance.predictionsLeft + 1) : 999;
+        const chargedForMessage = chargedForPrediction || !!(predictionDeduction && Object.prototype.hasOwnProperty.call(predictionDeduction, "free_predictions_used_today"));
+        const finalPredictionsLeft = allowance != null ? (chargedForMessage || allowance.predictionsLeft >= 999 ? allowance.predictionsLeft : allowance.predictionsLeft + 1) : 999;
         const chatResHeaders = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
-        if (allowance?.guestCookie && chargedForPrediction) {
+        if (allowance?.guestCookie) {
           chatResHeaders["Set-Cookie"] = allowance.guestCookie;
         }
         return new Response(JSON.stringify({ reply: finalReply, thinking: thinkingText, usedKey, provider: actualProvider, requestedProvider: provider, failedOver, version: SAM_VERSION, pick: pick || null, predictionsLeft: finalPredictionsLeft, spinsLeft: finalPredictionsLeft, debug: void 0 }), {
