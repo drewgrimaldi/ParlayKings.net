@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-18 11:25 AM ET',
+    title: 'AI.GRIMALDI.TV CHAT IS ADMIN-ONLY',
+    notes: `Drew's order (2026-12-18): users no longer get access to the chat at ai.grimaldi.tv \u2014 it was burning model usage. The chat page there now sends everyone who is not the slate admin to parlaykings.net, and /api/chat on that host answers 403 to non-admins before any allowance check or model call. SAM 1.7.2 itself is untouched and stays up: the run-all keeps running under the Grimillionaire admin exactly as before, sign-in and sessions are unchanged, the league-room data endpoints are unchanged, the 3-a-day chat allowance is unchanged, and parlaykings.net is not affected. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-18 11:15 AM ET',
     title: 'SAM CHAT REFERENCES REMOVED FROM THE PARLAYKINGS.NET PLANS',
     notes: `Drew's order (2026-12-18): the two plan bullets that referenced the SAM chat are removed from the parlaykings.net landing page \u2014 the Free plan's "Ask SAM (Sports Analysis Machine 1.7.2)" bullet and the Premium plan's "Ask SAM unlimited" bullet. Nothing else on the page changed. The chat allowance is unchanged (3 free a day), and the analyzer at ai.grimaldi.tv is untouched. Model stays 1.7.2.`
@@ -24059,6 +24065,17 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
     }
     if (url.pathname === "/api/chat" && request.method === "POST") {
       try {
+        // Drew's order (2026-12-18): the chat at ai.grimaldi.tv is
+        // admin-only. SAM 1.7.2 stays up and runs the run-all under the
+        // slate admin; everyone else is turned away here, before any
+        // allowance check or model call, so public traffic cannot burn
+        // usage. parlaykings.net is not affected by this gate.
+        if (String(url.hostname || "").toLowerCase() === "ai.grimaldi.tv" && !isSlateAdmin(session)) {
+          return new Response(JSON.stringify({ error: "The SAM chat is private. Today's board is at parlaykings.net.", version: SAM_VERSION }), {
+            status: 403,
+            headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }
+          });
+        }
         // Cumulative deadline (2026-10-18): a prediction that cannot
         // finish inside 270 seconds returns a readable timeout error
         // instead of hanging until the browser's own 300-second abort
@@ -25205,6 +25222,14 @@ ${samNetworkNavHtml({ signedIn: !!session, isAdmin: isSlateAdmin(session), curre
     const paidSessionId = url.searchParams.get("session_id");
     if (url.searchParams.get("purchase") === "success" && paidSessionId) {
       await fulfillStripeCheckoutSession(env, paidSessionId);
+    }
+    // Drew's order (2026-12-18): on ai.grimaldi.tv the chat home is
+    // admin-only \u2014 SAM stays up for the run-all under the slate admin,
+    // and everyone else is sent to parlaykings.net, where the board is.
+    // Sessions and the sign-in flow are untouched; parlaykings.net is
+    // not affected.
+    if (String(url.hostname || "").toLowerCase() === "ai.grimaldi.tv" && !isSlateAdmin(session)) {
+      return new Response(null, { status: 302, headers: { Location: "https://parlaykings.net/" } });
     }
     const spinsAllowance = await checkPredictionAllowance(env, session?.bettorRecordId, request, { peek: true });
     const initialPredictions = spinsAllowance.predictionsLeft >= 999 ? "Unlimited" : String(spinsAllowance.predictionsLeft);
