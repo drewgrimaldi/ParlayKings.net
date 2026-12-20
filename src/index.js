@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-19 2:50 PM ET',
+    title: 'GEMINI HYDROGEN BACKUP IS BACK \u2014 SECOND DOOR RESTORED',
+    notes: `Drew's order (2026-12-19): wire the Gemini Hydrogen backup back in. The 2026-12-19 morning run-all lost 107 of 116 games to the Meta quota cutoff ("Cooling Down") because SAM had no second door since Google's removal on 2026-12-18. The failover removed that day is restored exactly as it stood on 2026-12-13: requestGemini, geminiApiKeys, the GEMINI_MODEL / GEMINI_URL constants (gemini-4-hydrogen on Google's OpenAI-compatible endpoint), the failover branch behind the Meta key loop, and the failedOver flag in the chat response and the background-job serializers. The GEMINI_API_KEY / GEMINI_API_KEY_BACKUP worker secrets never left the Worker and are read again. Meta stays the primary and the only Airtable provider target; the backup answers only when every Meta key fails. The ai.grimaldi.tv admin-only chat gate, the model, the sim, and calibration are untouched; model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-18 12:45 PM ET',
     title: 'GOOGLE REMOVED \u2014 META ONLY, KEYS LEFT IN PLACE',
     notes: `Drew's order (2026-12-18): Google is out of SAM entirely. The Gemini Hydrogen failover wired up on 2026-12-13 is removed end to end \u2014 requestGemini, geminiApiKeys, the GEMINI_MODEL / GEMINI_URL constants, the failover branch behind the Meta key loop, and the failedOver flag are all gone. SAM runs on Meta Muse Spark 1.3 only: if every Meta key fails, the chat now returns the trouble-connecting reply instead of failing over to Google. Per Drew's order the GEMINI_API_KEY and GEMINI_API_KEY_BACKUP worker secrets are left bound and untouched \u2014 nothing calls them anymore. The model, the sim, and calibration are untouched; model stays 1.7.2.`
@@ -12187,6 +12193,8 @@ __name22222222222(buildHistoryContext, "buildHistoryContext");
 var SPARK_MODEL = "muse-spark-1.3";
 var SPARK_URL = "https://api.meta.ai/v1/chat/completions";
 var SPARK_REASONING_EFFORT = "high";
+var GEMINI_MODEL = "gemini-4-hydrogen";
+var GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 function normalizeProvider(raw) {
   return "meta";
 }
@@ -12339,6 +12347,24 @@ __name22222222(metaApiKeys, "metaApiKeys");
 __name222222222(metaApiKeys, "metaApiKeys");
 __name2222222222(metaApiKeys, "metaApiKeys");
 __name22222222222(metaApiKeys, "metaApiKeys");
+function geminiApiKeys(env) {
+  return [
+    { key: env.GEMINI_API_KEY, label: "gemini-primary" },
+    { key: env.GEMINI_API_KEY_BACKUP, label: "gemini-backup" }
+  ].filter((k) => k.key);
+}
+__name(geminiApiKeys, "geminiApiKeys");
+__name2(geminiApiKeys, "geminiApiKeys");
+__name22(geminiApiKeys, "geminiApiKeys");
+__name222(geminiApiKeys, "geminiApiKeys");
+__name2222(geminiApiKeys, "geminiApiKeys");
+__name22222(geminiApiKeys, "geminiApiKeys");
+__name222222(geminiApiKeys, "geminiApiKeys");
+__name2222222(geminiApiKeys, "geminiApiKeys");
+__name22222222(geminiApiKeys, "geminiApiKeys");
+__name222222222(geminiApiKeys, "geminiApiKeys");
+__name2222222222(geminiApiKeys, "geminiApiKeys");
+__name22222222222(geminiApiKeys, "geminiApiKeys");
 function keysForProvider(provider, env) {
   return metaApiKeys(env);
 }
@@ -12485,6 +12511,55 @@ __name22222222(requestMeta, "requestMeta");
 __name222222222(requestMeta, "requestMeta");
 __name2222222222(requestMeta, "requestMeta");
 __name22222222222(requestMeta, "requestMeta");
+async function requestGemini(apiKey, messages, noTools) {
+  // GEMINI HYDROGEN BACKUP (Drew's order, 2026-12-13): Google's
+  // OpenAI-compatible chat completions endpoint, so the body, the
+  // TOOLS_OPENAI schema, and the response shape are identical to
+  // requestMeta — only the door (URL, model, key) changes.
+  const TRANSIENT_STATUSES = [429, 502, 503, 504];
+  const attempt = async () => {
+    const geminiResponse2 = await fetch(GEMINI_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey
+      },
+      body: JSON.stringify({
+        model: GEMINI_MODEL,
+        messages,
+        ...noTools ? {} : { tools: TOOLS_OPENAI },
+        reasoning_effort: SPARK_REASONING_EFFORT,
+        temperature: 0.2,
+        stream: false
+      }),
+      signal: AbortSignal.timeout(120e3)
+    });
+    return geminiResponse2;
+  };
+  let geminiResponse = await attempt();
+  if (!geminiResponse.ok && TRANSIENT_STATUSES.includes(geminiResponse.status)) {
+    console.error(`Gemini backup returned transient status ${geminiResponse.status} — retrying once after a short pause.`);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    geminiResponse = await attempt();
+  }
+  if (!geminiResponse.ok) {
+    const errorText = await geminiResponse.text();
+    throw new Error(`Gemini API returned status ${geminiResponse.status}: ${errorText}`);
+  }
+  return await geminiResponse.json();
+}
+__name(requestGemini, "requestGemini");
+__name2(requestGemini, "requestGemini");
+__name22(requestGemini, "requestGemini");
+__name222(requestGemini, "requestGemini");
+__name2222(requestGemini, "requestGemini");
+__name22222(requestGemini, "requestGemini");
+__name222222(requestGemini, "requestGemini");
+__name2222222(requestGemini, "requestGemini");
+__name22222222(requestGemini, "requestGemini");
+__name222222222(requestGemini, "requestGemini");
+__name2222222222(requestGemini, "requestGemini");
+__name22222222222(requestGemini, "requestGemini");
 function extractReplyText(provider, data) {
   return data?.choices?.[0]?.message?.content || "No response generated.";
 }
@@ -20397,6 +20472,7 @@ function publicBgJob(j) {
       thinking: String(r.thinking || ""),
       provider: r.provider || null,
       requestedProvider: r.requestedProvider || null,
+      failedOver: !!r.failedOver,
       pick: r.pick || null,
       paywall: !!r.paywall,
       predictionsLeft: r.predictionsLeft != null ? r.predictionsLeft : null,
@@ -21957,6 +22033,7 @@ async function runBgJob(env, ctx, kv, job, opts) {
       thinking: String(d.thinking || "").slice(0, 2e3),
       provider: d.provider || job.provider,
       requestedProvider: d.requestedProvider || null,
+      failedOver: !!d.failedOver,
       pick: d.pick || null,
       paywall: !!d.paywall,
       predictionsLeft: d.predictionsLeft != null ? d.predictionsLeft : null,
@@ -24098,6 +24175,7 @@ SAM will now appear on your iPhone home screen just like a native app!`;
           });
         }
         const actualProvider = provider;
+        let failedOver = false;
         let apiKeys = keysForProvider(actualProvider, env);
         if (apiKeys.length === 0) {
           throw new Error(`${missingKeyVar(provider)} is missing from your Cloudflare Worker variables.`);
@@ -24128,6 +24206,29 @@ User question: ${message}` : message}`;
           } catch (err) {
             keyErrors.push(`${label} key failed (${err.message})`);
             if (chatDeadlineExceeded()) return chatDeadlineResponse();
+          }
+        }
+        if (!data) {
+          // GEMINI HYDROGEN BACKUP (Drew's order, 2026-12-13): every Meta
+          // key failed — a payment stop on the Meta API is the case this
+          // exists for — so the same rundown runs on Gemini Hydrogen
+          // instead of erroring out. Same prompt, same tools, same sim,
+          // same book; only the model door changes.
+          const geminiKeys = geminiApiKeys(env);
+          for (const { key, label } of geminiKeys) {
+            try {
+              const result = await callMeta(key, augmentedMessage, env, requestGemini);
+              data = result.response;
+              thinkingText = result.thinkingText;
+              lastSim = result.lastSim || null;
+              usedKey = label;
+              failedOver = true;
+              console.log("Meta API failed on all keys — Gemini Hydrogen backup answered this request.");
+              break;
+            } catch (err) {
+              keyErrors.push(`${label} key failed (${err.message})`);
+              if (chatDeadlineExceeded()) return chatDeadlineResponse();
+            }
           }
         }
         if (!data) {
@@ -24267,7 +24368,7 @@ ${sim.why}`;
         if (allowance?.guestCookie) {
           chatResHeaders["Set-Cookie"] = allowance.guestCookie;
         }
-        return new Response(JSON.stringify({ reply: finalReply, thinking: thinkingText, usedKey, provider: actualProvider, requestedProvider: provider, version: SAM_VERSION, pick: pick || null, predictionsLeft: finalPredictionsLeft, spinsLeft: finalPredictionsLeft, debug: void 0 }), {
+        return new Response(JSON.stringify({ reply: finalReply, thinking: thinkingText, usedKey, provider: actualProvider, requestedProvider: provider, failedOver, version: SAM_VERSION, pick: pick || null, predictionsLeft: finalPredictionsLeft, spinsLeft: finalPredictionsLeft, debug: void 0 }), {
           headers: chatResHeaders
         });
       } catch (err) {

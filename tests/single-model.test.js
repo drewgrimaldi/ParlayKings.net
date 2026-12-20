@@ -68,21 +68,19 @@ eq(fph.includes('fetchGradedHistoryRecords(env, provider)'), true, 'fetchPredict
 eq(fph.includes('history:graded:'), false, 'cache key lives in the helper, not the caller');
 eq(src.includes('expirationTtl: 600'), true, 'history cache has a 10-minute TTL');
 
-// 7. Google fully removed (Drew's order, 2026-12-18): the Gemini
-//    Hydrogen failover wired up on 2026-12-13 is gone end to end.
-//    The GEMINI_API_KEY worker secrets stay bound but nothing reads
-//    them; callMeta keeps its requestFn default of requestMeta.
-eq(src.includes('var GEMINI_MODEL'), false, 'GEMINI_MODEL removed');
-eq(src.includes('generativelanguage.googleapis.com'), false, 'Gemini endpoint removed');
-eq(src.includes('async function requestGemini'), false, 'requestGemini removed');
-eq(src.includes('function geminiApiKeys(env)'), false, 'geminiApiKeys removed');
-eq(src.includes('geminiApiKeys(env);'), false, 'no geminiApiKeys call site');
-eq(src.includes('failedOver: !!'), false, 'failedOver serializers removed');
-eq(src.includes('failedOver, version'), false, 'failedOver response field removed');
-eq(src.includes('failedOver = true'), false, 'failedOver set removed');
-eq(src.includes('let failedOver'), false, 'failedOver declaration removed');
+// 7. Gemini Hydrogen backup (Drew's order, 2026-12-13; removed
+//    2026-12-18, restored on Drew's order 2026-12-19): failover only.
+//    Present, pointed at Hydrogen on the OpenAI-compatible endpoint, and
+//    wired into the chat handler behind the Meta key loop \u2014 while Meta
+//    stays the default request function inside callMeta.
+eq(src.includes('var GEMINI_MODEL = "gemini-4-hydrogen"'), true, 'GEMINI_MODEL is gemini-4-hydrogen');
+eq(src.includes('var GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"'), true, 'GEMINI_URL is the OpenAI-compatible endpoint');
+eq(src.includes('async function requestGemini(apiKey, messages, noTools)'), true, 'requestGemini exists');
+eq(src.includes('function geminiApiKeys(env)'), true, 'geminiApiKeys exists');
 const cmBody = fnBody('callMeta');
 eq(cmBody.includes('requestFn || requestMeta'), true, 'callMeta defaults to requestMeta');
+eq(src.indexOf('const geminiKeys = geminiApiKeys(env);') > src.indexOf('const callModel = callMeta;'), true, 'backup is tried after the Meta key loop');
+eq(src.includes('callMeta(key, augmentedMessage, env, requestGemini)'), true, 'backup runs the same callMeta loop on requestGemini');
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
