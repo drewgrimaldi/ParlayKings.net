@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-19 8:29 PM ET',
+    title: 'AI.GRIMALDI.TV FORWARD REMOVED',
+    notes: `Drew's order (2026-12-19): get the forwarding off the website. The 2026-12-18 block that sent every non-admin visitor of ai.grimaldi.tv to parlaykings.net with a 302 is deleted \u2014 the chat home on ai.grimaldi.tv loads for everyone again, exactly as it did before 2026-12-18. Nothing else changed: the /api/chat admin block on ai.grimaldi.tv stays as it was, sessions and sign-in are untouched, parlaykings.net is untouched, and the model, the sim, and calibration are untouched; model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-19 2:50 PM ET',
     title: 'GEMINI HYDROGEN BACKUP IS BACK \u2014 SECOND DOOR RESTORED',
     notes: `Drew's order (2026-12-19): wire the Gemini Hydrogen backup back in. The 2026-12-19 morning run-all lost 107 of 116 games to the Meta quota cutoff ("Cooling Down") because SAM had no second door since Google's removal on 2026-12-18. The failover removed that day is restored exactly as it stood on 2026-12-13: requestGemini, geminiApiKeys, the GEMINI_MODEL / GEMINI_URL constants (gemini-4-hydrogen on Google's OpenAI-compatible endpoint), the failover branch behind the Meta key loop, and the failedOver flag in the chat response and the background-job serializers. The GEMINI_API_KEY / GEMINI_API_KEY_BACKUP worker secrets never left the Worker and are read again. Meta stays the primary and the only Airtable provider target; the backup answers only when every Meta key fails. The ai.grimaldi.tv admin-only chat gate, the model, the sim, and calibration are untouched; model stays 1.7.2.`
@@ -25234,14 +25240,6 @@ ${samNetworkNavHtml({ signedIn: !!session, isAdmin: isSlateAdmin(session), curre
     const paidSessionId = url.searchParams.get("session_id");
     if (url.searchParams.get("purchase") === "success" && paidSessionId) {
       await fulfillStripeCheckoutSession(env, paidSessionId);
-    }
-    // Drew's order (2026-12-18): on ai.grimaldi.tv the chat home is
-    // admin-only \u2014 SAM stays up for the run-all under the slate admin,
-    // and everyone else is sent to parlaykings.net, where the board is.
-    // Sessions and the sign-in flow are untouched; parlaykings.net is
-    // not affected.
-    if (String(url.hostname || "").toLowerCase() === "ai.grimaldi.tv" && !isSlateAdmin(session)) {
-      return new Response(null, { status: 302, headers: { Location: "https://parlaykings.net/" } });
     }
     const spinsAllowance = await checkPredictionAllowance(env, session?.bettorRecordId, request, { peek: true });
     const initialPredictions = spinsAllowance.predictionsLeft >= 999 ? "Unlimited" : String(spinsAllowance.predictionsLeft);
