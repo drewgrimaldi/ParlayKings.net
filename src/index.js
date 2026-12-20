@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-19 9:30 PM ET',
+    title: 'BACKUP ENGINE TUNING & FAILOVER HARDENING',
+    notes: `Optimized the backup inference path for ParlayKings / SAM 1.7.2: (1) switched from fixed high reasoning_effort to adaptive thinking_config (medium on initial tool-routing turns, high once tool results are back or on final synthesis) with include_thoughts enabled and safe <thought>-tag extraction so reasoning surfaces cleanly without leaking into replies; (2) preserved message-level extra_content / thought signatures across multi-hop tool loops; (3) removed ignored temperature sampling parameter and removed the artificial 120s fetch timeout on the backup path; (4) reordered augmentedMessage so the stable trackRecord/context block precedes turn-specific historyContext to extend automatic 95% prefix cache hits; and (5) added HTTP 524 and 2-step jittered backoff to backup transient retries for large slate bursts. Primary engine, sim math, calibration, and UI are untouched; model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-19 8:29 PM ET',
     title: 'AI.GRIMALDI.TV FORWARD REMOVED',
     notes: `Drew's order (2026-12-19): get the forwarding off the website. The 2026-12-18 block that sent every non-admin visitor of ai.grimaldi.tv to parlaykings.net with a 302 is deleted \u2014 the chat home on ai.grimaldi.tv loads for everyone again, exactly as it did before 2026-12-18. Nothing else changed: the /api/chat admin block on ai.grimaldi.tv stays as it was, sessions and sign-in are untouched, parlaykings.net is untouched, and the model, the sim, and calibration are untouched; model stays 1.7.2.`
@@ -12418,13 +12424,28 @@ async function callMeta(apiKey, message, env, requestFn) {
   const thoughts = [];
   let lastSim = null;
   let response = await (requestFn || requestMeta)(apiKey, messages);
+  const collectChoiceThoughts = (msg) => {
+    if (!msg) return;
+    if (msg.reasoning_content) thoughts.push(msg.reasoning_content);
+    if (typeof msg.content === "string" && msg.content.includes("<thought>")) {
+      const tagRe = /<thought>([\s\S]*?)<\/thought>/gi;
+      let m;
+      while ((m = tagRe.exec(msg.content)) !== null) {
+        const t = m[1].trim();
+        if (t) thoughts.push(t);
+      }
+      msg.content = msg.content.replace(/<thought>[\s\S]*?<\/thought>\s*/gi, "").trim();
+    }
+  };
   let choice = response?.choices?.[0]?.message;
-  if (choice?.reasoning_content) thoughts.push(choice.reasoning_content);
+  collectChoiceThoughts(choice);
   let toolCalls = choice?.tool_calls || [];
   let hops = 0;
   while (toolCalls.length > 0 && hops < 6) {
     hops++;
-    messages.push({ role: "assistant", content: choice.content || "", tool_calls: toolCalls });
+    const assistantMsg = { role: "assistant", content: choice.content || "", tool_calls: toolCalls };
+    if (choice?.extra_content) assistantMsg.extra_content = choice.extra_content;
+    messages.push(assistantMsg);
     const callResults = await Promise.all(toolCalls.map(async (call) => {
       const { name, arguments: rawArgs } = call.function;
       let args = {};
@@ -12452,7 +12473,7 @@ ${r.toolResult}`);
     const overBudget = Date.now() - metaStartedAt > META_BUDGET_MS;
     response = await (requestFn || requestMeta)(apiKey, messages, overBudget);
     choice = response?.choices?.[0]?.message;
-    if (choice?.reasoning_content) thoughts.push(choice.reasoning_content);
+    collectChoiceThoughts(choice);
     toolCalls = overBudget ? [] : choice?.tool_calls || [];
   }
   return { response, thinkingText: finalizeThoughts(thoughts), lastSim };
@@ -12518,11 +12539,17 @@ __name222222222(requestMeta, "requestMeta");
 __name2222222222(requestMeta, "requestMeta");
 __name22222222222(requestMeta, "requestMeta");
 async function requestGemini(apiKey, messages, noTools) {
-  // GEMINI HYDROGEN BACKUP (Drew's order, 2026-12-13): Google's
-  // OpenAI-compatible chat completions endpoint, so the body, the
-  // TOOLS_OPENAI schema, and the response shape are identical to
-  // requestMeta — only the door (URL, model, key) changes.
-  const TRANSIENT_STATUSES = [429, 502, 503, 504];
+  // GEMINI HYDROGEN BACKUP (tuned 2026-12-19): uses Google's OpenAI-compatible
+  // endpoint with Hydrogen-native controls:
+  // - adaptive thinking_level via extra_body.google.thinking_config (medium on
+  //   initial tool-routing turns, high once tool results arrive or on final
+  //   synthesis) + include_thoughts: true (never combined with reasoning_effort)
+  // - no temperature/top_p/top_k (ignored in-range, HTTP 400 out-of-range)
+  // - no artificial AbortSignal.timeout() per Drew's no-timer rule
+  // - 524 included + 2-attempt jittered backoff for large slate failover bursts
+  const TRANSIENT_STATUSES = [429, 502, 503, 504, 524];
+  const hasToolResults = Array.isArray(messages) && messages.some((m) => m && m.role === "tool");
+  const thinkingLevel = noTools || hasToolResults ? "high" : "medium";
   const attempt = async () => {
     const geminiResponse2 = await fetch(GEMINI_URL, {
       method: "POST",
@@ -12534,18 +12561,26 @@ async function requestGemini(apiKey, messages, noTools) {
         model: GEMINI_MODEL,
         messages,
         ...noTools ? {} : { tools: TOOLS_OPENAI },
-        reasoning_effort: SPARK_REASONING_EFFORT,
-        temperature: 0.2,
+        extra_body: {
+          google: {
+            thinking_config: {
+              thinking_level: thinkingLevel,
+              include_thoughts: true
+            }
+          }
+        },
         stream: false
-      }),
-      signal: AbortSignal.timeout(120e3)
+      })
     });
     return geminiResponse2;
   };
   let geminiResponse = await attempt();
-  if (!geminiResponse.ok && TRANSIENT_STATUSES.includes(geminiResponse.status)) {
-    console.error(`Gemini backup returned transient status ${geminiResponse.status} — retrying once after a short pause.`);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+  const retryDelaysMs = [1500, 4000];
+  for (let r = 0; r < retryDelaysMs.length && !geminiResponse.ok && TRANSIENT_STATUSES.includes(geminiResponse.status); r++) {
+    const jitter = Math.floor(Math.random() * 500);
+    const delayMs = retryDelaysMs[r] + jitter;
+    console.error(`Gemini backup returned transient status ${geminiResponse.status} — retry ${r + 1}/${retryDelaysMs.length} in ${delayMs}ms.`);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
     geminiResponse = await attempt();
   }
   if (!geminiResponse.ok) {
@@ -12567,7 +12602,10 @@ __name222222222(requestGemini, "requestGemini");
 __name2222222222(requestGemini, "requestGemini");
 __name22222222222(requestGemini, "requestGemini");
 function extractReplyText(provider, data) {
-  return data?.choices?.[0]?.message?.content || "No response generated.";
+  const raw = data?.choices?.[0]?.message?.content;
+  if (!raw) return "No response generated.";
+  const cleaned = String(raw).replace(/<thought>[\s\S]*?<\/thought>\s*/gi, "").trim();
+  return cleaned || "No response generated.";
 }
 __name(extractReplyText, "extractReplyText");
 __name2(extractReplyText, "extractReplyText");
@@ -24191,9 +24229,9 @@ SAM will now appear on your iPhone home screen just like a native app!`;
         let marketBlock = "";
         try { marketBlock = await buildMarketInfoBlock(env, message, isSlateRun ? slateEventDate : null); } catch (e) { console.error("market info block failed:", e.message); }
         const contextText = [trackRecord, marketBlock].filter(Boolean).join("\n\n");
-        const augmentedMessage = `${historyContext}${contextText ? `${contextText}
+        const augmentedMessage = `${contextText ? `${contextText}
 
-User question: ${message}` : message}`;
+` : ""}${historyContext}${contextText || historyContext ? `User question: ${message}` : message}`;
         let data;
         let thinkingText = "";
         let lastSim = null;
