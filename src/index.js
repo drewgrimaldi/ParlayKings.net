@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-21 12:33 PM ET',
+    title: 'STATS PAGE IS PUBLIC',
+    notes: `Drew's order (2026-12-21): the stats page is public. The login redirect and the Premium gate on /stats are removed \u2014 anyone can see the full graded record, and search engines can crawl a page that has sat in the sitemap, blocked from Google, since November. Nothing else changed: sign-in, Premium, the model, the sim, and calibration are untouched; model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-20 7:05 PM ET',
     title: 'MARKET ANCHOR MOVED INTO THE PREDICTION PATH',
     notes: `Drew's order (2026-12-20): the market anchor is part of the actual code, not part of the log. The anchor gate (Polymarket stash, snapshot resolution, team-name guard, shadow guard, marketAnchorDecision) ran only inside the logger, so on a normal chat the reply was returned before logging and a user could be shown the model's original side while the record logged the anchor's flip to the favorite. The gate is now applyMarketAnchorGate and /api/chat runs it before the reply is finalized: on a flip the pick object, the reply text (which gains the anchor note), and the Airtable record all carry the same winner and confidence. The logger calls the same gate at the point it always ran as a backstop; an applied-flag makes that call a no-op so the shadow-guard verdict stays computed on the model's original pick. The decision bars (40% implied floor, 15-point dissent cap), the sim, shrinkage 0.40, and calibration are untouched. Model stays 1.7.2.`
@@ -24787,25 +24793,6 @@ ${samNetworkNavHtml({ signedIn: !!session, isAdmin: isSlateAdmin(session), curre
       return new Response(null, { status: 302, headers: { Location: "https://parlaykings.net/" } });
     }
     if (url.pathname === "/stats") {
-      if (!session) {
-        return new Response(null, { status: 302, headers: { Location: `/login?redirect=${encodeURIComponent(url.pathname + url.search)}` } });
-      }
-      const statsBettor = session.bettorRecordId ? await getBettorRecord(env, session.bettorRecordId) : null;
-      if (!hasSportsSiteAccess(statsBettor)) {
-        return new Response(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Premium Required | Parlay Kings</title>
-<style>body{background:#0A0A0A;color:#F5F5F5;font-family:'Inter',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}
-.card{max-width:420px;text-align:center;background:#141414;border:1px solid #2a2a2a;border-radius:12px;padding:36px 28px}
-h1{font-family:'JetBrains Mono',monospace;font-size:20px;letter-spacing:.1em;margin:0 0 12px}
-p{color:#A8ACB6;font-size:14px;line-height:1.6;margin:0 0 24px}
-a.btn{display:block;margin:10px 0;padding:12px;border-radius:6px;text-decoration:none;font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.1em}
-a.premium{background:#C8102E;color:#fff}
-a.pack{background:#1e1e1e;color:#F5F5F5;border:1px solid #3a3a3a}</style></head><body>
-<div class="card"><h1>PREMIUM REQUIRED</h1>
-<p>The full record and recent Grimaldi Bets are for Premium members. Prediction packs unlock chat predictions only and do not include the record page. Go Premium to unlock everything.</p>
-<a class="btn premium" href="/buy?tier=premium">PREMIUM UNLIMITED &mdash; $25 / 30 DAYS</a>
-<a class="btn pack" href="/buy?tier=10">10 PREDICTIONS &mdash; $10</a>
-<a class="btn pack" href="/buy?tier=5">5 PREDICTIONS &mdash; $5</a><p style="margin-top:18px;font-size:11px;color:#8a8f98;line-height:1.6">ParlayKings is not a gambling site: no wagers are taken and no winnings are paid out.</p></div></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-      }
       const publicStats = await fetchPublicStats(env);
       const gradedCount = publicStats.win + publicStats.loss;
       const winPctDisplay = publicStats.winPct !== null ? `${publicStats.winPct}%` : "\u2014";

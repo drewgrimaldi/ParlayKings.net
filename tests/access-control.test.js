@@ -69,13 +69,12 @@ check('replica denies unauthenticated with 403', replicaBlock.includes('status: 
 check('replica allows premium sessions', replicaBlock.includes('hasSportsSiteAccess(replicaBettor)'));
 check('replica route does not accept a query-string key', !replicaBlock.includes('searchParams.get("key")') && !replicaBlock.includes("searchParams.get('key')"));
 
-// --- /stats gate: source audit ---
+// --- /stats public: source audit (Drew's order 2026-12-21: stats page is public) ---
 const statsIdx = src.indexOf('url.pathname === "/stats"');
 const statsBlock = src.slice(statsIdx, statsIdx + 900);
-check('/stats redirects logged-out users to /login', statsBlock.includes('/login?redirect='));
-check('/stats checks hasSportsSiteAccess', statsBlock.includes('hasSportsSiteAccess(statsBettor)'));
-check('/stats gate copy does not promise packs unlock the record page',
-  src.includes('Prediction packs unlock chat predictions only and do not include the record page'));
+check('/stats does not redirect logged-out users to /login', !statsBlock.includes('/login?redirect='));
+check('/stats has no hasSportsSiteAccess gate', !statsBlock.includes('hasSportsSiteAccess'));
+check('/stats renders from public stats', statsBlock.includes('fetchPublicStats(env)'));
 
 // --- positioning + disclaimers ---
 check('footer disclaimer is explicit (no wagers, no payouts)',
