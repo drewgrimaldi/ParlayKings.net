@@ -13,9 +13,12 @@
 //
 // Layers pinned here:
 //  - marketAnchorDecision: the pure gate.
-//  - Wiring: the gate runs inside _logBetToAirtableInner next to the
-//    force-side rule, and the flip note rides into the Notes prefix at
-//    all three notesWithReplyAndOdds call sites.
+//  - Wiring: since 2026-12-20 (Drew's order) the gate is
+//    applyMarketAnchorGate — /api/chat runs it before the reply is
+//    returned so the shown pick is the logged pick, and
+//    _logBetToAirtableInner calls it as a backstop. The flip note rides
+//    into the Notes prefix at all three notesWithReplyAndOdds call
+//    sites.
 //  - Prompt: the MARKET ANCHOR instruction tells the model the same rule
 //    upstream so flips at logging stay rare.
 //  - Private diagnostics: flips / sided / dissent tokens for the hidden
@@ -90,14 +93,21 @@ check('fraction confidence flip case (0.62 vs 41 -> flip)', marketAnchorDecision
 check('anchorPrefix passes through without a note', anchorPrefix('pre', {}) === 'pre');
 check('anchorPrefix appends the note', anchorPrefix('pre', { _anchorNote: 'NOTE' }).includes('NOTE'));
 
-// --- wiring in the logging layer ---
+// --- wiring: gate in the prediction path, logger as backstop ---
+const gateStart = src.indexOf('async function applyMarketAnchorGate');
+const gateEnd = src.indexOf('async function logBetToAirtable(', gateStart);
+const gate = src.slice(gateStart, gateEnd);
+check('gate runs marketAnchorDecision', gate.includes('marketAnchorDecision(pick, _snap)'));
+check('gate skips declared 50/50 picks', gate.includes('!isFiftyFiftyWinner(pick.winner)'));
+check('flip rewrites winner + confidence and stamps the note', gate.includes('`Market anchor: pick follows the market favorite') && gate.includes('`Polymarket anchor: pick follows the Polymarket favorite'));
+check('flip confidence floors at 51', gate.includes('Math.max(51, Math.round(_dec.favImplied))'));
+check('gate is applied once per pick (logger second call is a no-op)', gate.includes('pick._anchorGateApplied'));
 const innerStart = src.indexOf('async function _logBetToAirtableInner');
 const innerEnd = src.indexOf('async function fetchGradedHistoryRecords', innerStart);
 const inner = src.slice(innerStart, innerEnd);
-check('gate runs inside _logBetToAirtableInner', inner.includes('marketAnchorDecision(pick, _snap)'));
-check('gate skips declared 50/50 picks', inner.includes('!isFiftyFiftyWinner(pick.winner)'));
-check('flip rewrites winner + confidence and stamps the note', inner.includes('`Market anchor: pick follows the market favorite') && inner.includes('`Polymarket anchor: pick follows the Polymarket favorite'));
-check('flip confidence floors at 51', inner.includes('Math.max(51, Math.round(_dec.favImplied))'));
+check('logger calls the gate as backstop', inner.includes('await applyMarketAnchorGate(env, pick, fullReplyText)'));
+check('chat runs the gate before the reply is finalized', src.includes('const _anchorDec = await applyMarketAnchorGate(env, pick, replyWithOdds)'));
+check('chat appends the anchor note to the reply on a flip', src.includes('replyWithOdds = `${replyWithOdds}\\n\\n${pick._anchorNote}`'));
 check('all three Notes call sites carry the anchor prefix', (src.match(/notesWithReplyAndOdds\(anchorPrefix\(/g) || []).length === 3);
 
 // --- prompt rule ---

@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-20 7:05 PM ET',
+    title: 'MARKET ANCHOR MOVED INTO THE PREDICTION PATH',
+    notes: `Drew's order (2026-12-20): the market anchor is part of the actual code, not part of the log. The anchor gate (Polymarket stash, snapshot resolution, team-name guard, shadow guard, marketAnchorDecision) ran only inside the logger, so on a normal chat the reply was returned before logging and a user could be shown the model's original side while the record logged the anchor's flip to the favorite. The gate is now applyMarketAnchorGate and /api/chat runs it before the reply is finalized: on a flip the pick object, the reply text (which gains the anchor note), and the Airtable record all carry the same winner and confidence. The logger calls the same gate at the point it always ran as a backstop; an applied-flag makes that call a no-op so the shadow-guard verdict stays computed on the model's original pick. The decision bars (40% implied floor, 15-point dissent cap), the sim, shrinkage 0.40, and calibration are untouched. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-19 9:30 PM ET',
     title: 'BACKUP ENGINE TUNING & FAILOVER HARDENING',
     notes: `Optimized the backup inference path for ParlayKings / SAM 1.7.2: (1) switched from fixed high reasoning_effort to adaptive thinking_config (medium on initial tool-routing turns, high once tool results are back or on final synthesis) with include_thoughts enabled and safe <thought>-tag extraction so reasoning surfaces cleanly without leaking into replies; (2) preserved message-level extra_content / thought signatures across multi-hop tool loops; (3) removed ignored temperature sampling parameter and removed the artificial 120s fetch timeout on the backup path; (4) reordered augmentedMessage so the stable trackRecord/context block precedes turn-specific historyContext to extend automatic 95% prefix cache hits; and (5) added HTTP 524 and 2-step jittered backoff to backup transient retries for large slate bursts. Primary engine, sim math, calibration, and UI are untouched; model stays 1.7.2.`
@@ -15602,6 +15608,87 @@ function isDesignationStatus(status) {
   const s = String(status || "").toLowerCase().replace(/[^a-z]/g, "");
   return ["questionable", "doubtful", "out", "daytoday", "dtd", "injuredreserve", "ir", "physicallyunabletoperform", "pup", "nonfootballinjury", "nfi", "outfortheseason"].includes(s);
 }
+async function applyMarketAnchorGate(env, pick, fullReplyText) {
+  // Market anchor gate (2026-12-20, Drew's order): the anchor is part
+  // of the prediction path, not a logging afterthought. /api/chat runs
+  // this BEFORE the reply is returned, so the pick a user is shown is
+  // the pick that gets logged. The logger calls it again at the point
+  // it always ran; the _anchorGateApplied flag makes that second call
+  // a no-op, so the shadow-guard verdict stays computed on the model's
+  // original pick and the flip is applied exactly once. The decision
+  // itself (marketAnchorDecision, the dissent bars, the team-name
+  // guard) is unchanged.
+  if (!pick || pick._anchorGateApplied) return null;
+  pick._anchorGateApplied = true;
+  let _decision = null;
+  // Polymarket price (2026-10-16): fetched at logging time and
+  // stashed on the pick. The anchor gate below reads it as the
+  // market of record where it exists, and notesWithReplyAndOdds
+  // writes it to the record as the POLYLINE snapshot. The sim and
+  // the calibration never see it.
+  if (pick && !isFiftyFiftyWinner(pick.winner)) {
+    try { await fetchPolymarketSnap(env, pick); } catch (e) { console.error("polymarket stash failed:", e.message); }
+  }
+  // Market anchor (2026-10-13): keep the logged pick tied to the market
+  // favorite unless the dissent is narrow and near-even (the bars and
+  // the record behind them live in marketAnchorDecision). Runs here,
+  // next to the force-side rule, so every logging path is covered.
+  // Since 2026-12-03 the Polymarket snap is the market of record
+  // whenever one matched — liquidity no longer qualifies it; the
+  // sportsbook fallback below applies only when no Polymarket price
+  // matched at all.
+  if (pick && !isFiftyFiftyWinner(pick.winner)) {
+    try {
+      let _snap = pick._polymarket || null;
+      let _polySnap = _snap;
+      if (!_snap) {
+        _snap = parseOpeningLineFromText(fullReplyText);
+        if (_snap && _snap.otherImplied == null && Number.isFinite(_snap.otherPrice)) {
+          _snap.otherImplied = americanToImplied(_snap.otherPrice);
+        }
+        if (!_snap && pick._marketOdds && shadowBookQualityOk(pick._marketOdds)) {
+          _snap = pick._marketOdds;
+        }
+      }
+      // Team-name guard (2026-11-06): if the chosen snapshot names
+      // an other side that is not this matchup's other team, the
+      // line belongs to a different game and the gate must not see
+      // it — the sim's pick then logs exactly as generated.
+      if (_snap && !snapshotMatchesMatchup(_snap, pick)) {
+        console.error("market anchor: snapshot failed the team-name guard, ignoring it:", JSON.stringify({ matchup: pick.matchup, winner: pick.winner, otherName: _snap.otherName }));
+        _snap = null;
+        _polySnap = null;
+      }
+      // Shadow guard (2026-11-04): judge the model's ORIGINAL pick
+      // against the two-source reference and stash the verdict on the
+      // pick; notesWithReplyAndOdds writes it to the record as a
+      // SHADOWGUARD block. Runs before the live gate below can move
+      // the pick, reads only copies, and changes nothing.
+      try {
+        let _sgBook = parseOpeningLineFromText(fullReplyText);
+        if (_sgBook && _sgBook.otherImplied == null && Number.isFinite(_sgBook.otherPrice)) {
+          _sgBook = { ..._sgBook, otherImplied: americanToImplied(_sgBook.otherPrice) };
+        }
+        if (!_sgBook && pick._marketOdds) _sgBook = pick._marketOdds;
+        const _sg = shadowGuardDecision({ winner: pick.winner, confidence: pick.confidence, matchup: pick.matchup }, pick._polymarket || null, _sgBook || null);
+        _sg.ts = new Date().toISOString();
+        pick._shadowGuard = _sg;
+      } catch (e) { console.error("shadow guard failed:", e.message); }
+      const _dec = marketAnchorDecision(pick, _snap);
+      _decision = _dec;
+      if (_dec.action === "flip") {
+        const _dogName = pick.winner;
+        const _simConf = Math.round(Number(pick.confidence) > 0 && Number(pick.confidence) <= 1 ? Number(pick.confidence) * 100 : Number(pick.confidence));
+        pick.winner = _dec.favName;
+        pick.confidence = Math.max(51, Math.round(_dec.favImplied));
+        pick._anchorNote = _polySnap ? `Polymarket anchor: pick follows the Polymarket favorite ${_dec.favName} (${Math.round(_dec.favImplied)}% implied); the sim had ${_dogName} at ${_simConf}% (Polymarket ${Math.round(_dec.impl)}% implied), outside the dissent zone.` : `Market anchor: pick follows the market favorite ${_dec.favName} (${Math.round(_dec.favImplied)}% implied); the sim had ${_dogName} at ${_simConf}% (market ${Math.round(_dec.impl)}% implied), outside the dissent zone.`;
+        pick._anchorFlip = { dogName: _dogName, dogImplied: _dec.impl, favImplied: _dec.favImplied, source: _polySnap ? "Polymarket" : "Market" };
+      }
+    } catch (e) { console.error("market anchor gate failed:", e.message); }
+  }
+  return _decision;
+}
+__name(applyMarketAnchorGate, "applyMarketAnchorGate");
 async function logBetToAirtable(env, pick, originalQuestion, provider, bettorUsername, fullReplyText) {
   const _lockKey = `${provider}:${(pick && pick.matchup || "").toLowerCase().trim()}:${pick && pick.eventDate || ""}`;
   const _prior = _pendingLogLocks.get(_lockKey) || Promise.resolve();
@@ -15638,70 +15725,11 @@ async function _logBetToAirtableInner(env, pick, originalQuestion, provider, bet
     if (pick && typeof forceNonTennisSide === 'function') {
       try { forceNonTennisSide(pick, null); } catch (e) { console.error("forceNonTennisSide failed:", e.message); }
     }
-    // Polymarket price (2026-10-16): fetched at logging time and
-    // stashed on the pick. The anchor gate below reads it as the
-    // market of record where it exists, and notesWithReplyAndOdds
-    // writes it to the record as the POLYLINE snapshot. The sim and
-    // the calibration never see it.
-    if (pick && !isFiftyFiftyWinner(pick.winner)) {
-      try { await fetchPolymarketSnap(env, pick); } catch (e) { console.error("polymarket stash failed:", e.message); }
-    }
-    // Market anchor (2026-10-13): keep the logged pick tied to the market
-    // favorite unless the dissent is narrow and near-even (the bars and
-    // the record behind them live in marketAnchorDecision). Runs here,
-    // next to the force-side rule, so every logging path is covered.
-    // Since 2026-12-03 the Polymarket snap is the market of record
-    // whenever one matched — liquidity no longer qualifies it; the
-    // sportsbook fallback below applies only when no Polymarket price
-    // matched at all.
-    if (pick && !isFiftyFiftyWinner(pick.winner)) {
-      try {
-        let _snap = pick._polymarket || null;
-        let _polySnap = _snap;
-        if (!_snap) {
-          _snap = parseOpeningLineFromText(fullReplyText);
-          if (_snap && _snap.otherImplied == null && Number.isFinite(_snap.otherPrice)) {
-            _snap.otherImplied = americanToImplied(_snap.otherPrice);
-          }
-          if (!_snap && pick._marketOdds && shadowBookQualityOk(pick._marketOdds)) {
-            _snap = pick._marketOdds;
-          }
-        }
-        // Team-name guard (2026-11-06): if the chosen snapshot names
-        // an other side that is not this matchup's other team, the
-        // line belongs to a different game and the gate must not see
-        // it — the sim's pick then logs exactly as generated.
-        if (_snap && !snapshotMatchesMatchup(_snap, pick)) {
-          console.error("market anchor: snapshot failed the team-name guard, ignoring it:", JSON.stringify({ matchup: pick.matchup, winner: pick.winner, otherName: _snap.otherName }));
-          _snap = null;
-          _polySnap = null;
-        }
-        // Shadow guard (2026-11-04): judge the model's ORIGINAL pick
-        // against the two-source reference and stash the verdict on the
-        // pick; notesWithReplyAndOdds writes it to the record as a
-        // SHADOWGUARD block. Runs before the live gate below can move
-        // the pick, reads only copies, and changes nothing.
-        try {
-          let _sgBook = parseOpeningLineFromText(fullReplyText);
-          if (_sgBook && _sgBook.otherImplied == null && Number.isFinite(_sgBook.otherPrice)) {
-            _sgBook = { ..._sgBook, otherImplied: americanToImplied(_sgBook.otherPrice) };
-          }
-          if (!_sgBook && pick._marketOdds) _sgBook = pick._marketOdds;
-          const _sg = shadowGuardDecision({ winner: pick.winner, confidence: pick.confidence, matchup: pick.matchup }, pick._polymarket || null, _sgBook || null);
-          _sg.ts = new Date().toISOString();
-          pick._shadowGuard = _sg;
-        } catch (e) { console.error("shadow guard failed:", e.message); }
-        const _dec = marketAnchorDecision(pick, _snap);
-        if (_dec.action === "flip") {
-          const _dogName = pick.winner;
-          const _simConf = Math.round(Number(pick.confidence) > 0 && Number(pick.confidence) <= 1 ? Number(pick.confidence) * 100 : Number(pick.confidence));
-          pick.winner = _dec.favName;
-          pick.confidence = Math.max(51, Math.round(_dec.favImplied));
-          pick._anchorNote = _polySnap ? `Polymarket anchor: pick follows the Polymarket favorite ${_dec.favName} (${Math.round(_dec.favImplied)}% implied); the sim had ${_dogName} at ${_simConf}% (Polymarket ${Math.round(_dec.impl)}% implied), outside the dissent zone.` : `Market anchor: pick follows the market favorite ${_dec.favName} (${Math.round(_dec.favImplied)}% implied); the sim had ${_dogName} at ${_simConf}% (market ${Math.round(_dec.impl)}% implied), outside the dissent zone.`;
-          pick._anchorFlip = { dogName: _dogName, dogImplied: _dec.impl, favImplied: _dec.favImplied, source: _polySnap ? "Polymarket" : "Market" };
-        }
-      } catch (e) { console.error("market anchor gate failed:", e.message); }
-    }
+    // Market anchor gate: applied in the prediction path before the
+    // reply is returned (applyMarketAnchorGate). This call is the
+    // backstop for any path that reaches the logger without passing
+    // through it, and is a no-op when the gate already applied.
+    await applyMarketAnchorGate(env, pick, fullReplyText);
     if (!env.AIRTABLE_API_KEY) {
       console.error("AIRTABLE_API_KEY is not set \u2014 skipping Airtable log.");
       return { logged: false };
@@ -24374,6 +24402,10 @@ ${sim.why}`;
         if (pick && !alreadyLoggedMatch) {
           const oddsSuffix = await fetchMarketOdds(env, pick);
           replyWithOdds = oddsSuffix ? cleanText + oddsSuffix : cleanText;
+          const _anchorDec = await applyMarketAnchorGate(env, pick, replyWithOdds);
+          if (_anchorDec && _anchorDec.action === "flip" && pick._anchorNote) {
+            replyWithOdds = `${replyWithOdds}\n\n${pick._anchorNote}`;
+          }
           if (isSlateRun) {
             const _logRes = await logBetToAirtable(env, pick, message, actualProvider, session?.username || "Unknown", replyWithOdds);
             if (_logRes && _logRes.logged) ctx.waitUntil(fanoutHighEdgeAlert(env, pick, _logRes.recordId, replyWithOdds));
