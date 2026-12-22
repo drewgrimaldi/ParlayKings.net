@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-22 10:55 AM ET',
+    title: 'ONE LOGIN FOR BOTH SITES — GRIMALDI.TV SIGN-IN IS A REAL SIGN-IN NOW',
+    notes: `Drew's order (2026-12-22): "Both websites need to work off the same logins in SAM_Bettors in supabase." They already verified against the same table, but grimaldi.tv's menu sign-in only called /api/verify-login, which checked the password and set NO session — the site stored the name locally and the board stayed locked (Drew hit exactly this: signed in as Grimillionaire on grimaldi.tv, picks still locked). Now a successful verify-login mints the same session parlaykings.net's /login mints — createSessionToken with the bettor's id, the sam_session cookie, and the shared .grimaldi.tv sports cookies — with credentialed CORS for the grimaldi.tv origins (echoed origin + Allow-Credentials on both the response and the global OPTIONS preflight) so the browser accepts the cookies from the cross-origin call. The grimaldi.tv sign-in now sends credentials and reloads after success so the board re-reads with the real session. Also: /api/landing-board now answers 401 when a session's bettorRecordId no longer resolves to a sam_bettors row, instead of dressing a dead session up as a free plan — a sign-in that maps to no account is signed out, not free. The 403 sports-access gate in verify-login is unchanged: no session is minted without sports access, exactly as /login withholds the shared cookies. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-22 10:52 AM ET',
     title: 'VERIFY-LOGIN ERROR DROPS THE PACKS TOO',
     notes: `Follow-through on the 10:32 AM Premium-only change: the /api/verify-login sports-access error still told signed-in members "Parlay Kings $5 and $10 packs are for predictions on parlaykings.net only." That sentence is gone — the error now reads only "Full access to GRIMALDI.TV Sports requires Premium VIP ($25/month)." Copy only; the access check itself is unchanged. Model stays 1.7.2.`
@@ -22440,6 +22446,18 @@ var ai_worker_current_default = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") {
+      const optOrigin = request.headers.get("Origin") || "";
+      if (optOrigin === "https://grimaldi.tv" || optOrigin === "https://www.grimaldi.tv") {
+        return new Response(null, {
+          headers: {
+            "Access-Control-Allow-Origin": optOrigin,
+            "Access-Control-Allow-Credentials": "true",
+            "Vary": "Origin",
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type"
+          }
+        });
+      }
       return new Response(null, {
         headers: {
           "Access-Control-Allow-Origin": "*",
@@ -22728,8 +22746,11 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
       });
     }
     if ((url.pathname === "/api/verify-login" || url.pathname === "/api/sam-login" || url.pathname === "/api/verify-login/" || url.pathname === "/api/sam-login/") && request.method === "POST") {
+      const vlOrigin = request.headers.get("Origin") || "";
+      const vlCred = vlOrigin === "https://grimaldi.tv" || vlOrigin === "https://www.grimaldi.tv";
       const corsHeaders = {
-        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Origin": vlCred ? vlOrigin : "*",
+        ...(vlCred ? { "Access-Control-Allow-Credentials": "true", "Vary": "Origin" } : {}),
         "Access-Control-Allow-Methods": "POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
         "Content-Type": "application/json"
@@ -22783,6 +22804,10 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
           error: "Full access to GRIMALDI.TV Sports requires Premium VIP ($25/month)."
         }), { status: 403, headers: corsHeaders });
       }
+      const vlToken = await createSessionToken(env, { username: bettor.username || username, bettorRecordId: bettor.id });
+      const vlHeaders = new Headers(corsHeaders);
+      vlHeaders.append("Set-Cookie", samSessionSetCookie(vlToken, { hostname: url.hostname }));
+      for (const c of sharedGrimaldiCookies(bettor.email || username, { maxAge: sportsCookieMaxAge(bettor) })) vlHeaders.append("Set-Cookie", c);
       return new Response(JSON.stringify({
         ok: true,
         sportsAccess: true,
@@ -22790,7 +22815,7 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
         email: bettor.email || "",
         premiumUntil: bettor.premium_until ? String(bettor.premium_until).slice(0, 10) : null,
         lifetime: !!bettor.lifetime_access
-      }), { status: 200, headers: corsHeaders });
+      }), { status: 200, headers: vlHeaders });
     }
     if ((url.pathname === "/api/sports-access" || url.pathname === "/api/sports-access/") && (request.method === "POST" || request.method === "GET")) {
       const corsHeaders = {
@@ -23251,6 +23276,12 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
       }
       try {
         const landingBettor = session.bettorRecordId ? await getBettorRecord(env, session.bettorRecordId) : null;
+        if (session.bettorRecordId && !landingBettor) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...lbCors }
+          });
+        }
         const landingRecords = await loadBetsReplica(env) || [];
         const logoDir = await loadTeamLogoDir(env);
         const landingKv = replicaKv(env);
