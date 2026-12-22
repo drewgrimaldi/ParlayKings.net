@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-22 8:20 AM ET',
+    title: 'META BACK TO PRIMARY, GEMINI HYDROGEN BACK TO FAILOVER',
+    notes: `Drew's order (2026-12-22): swap the engines back. The 2026-12-21 promotion is reversed in the chat/slate dispatch: Meta Muse Spark 1.3 is the primary again (the metaApiKeys loop through callMeta/requestMeta) and Gemini Hydrogen returns to the automatic failover, answering only when every Meta key fails (the geminiApiKeys loop through callGeminiNative, with the failedOver flag set when it answers). Nothing else moved: the native Gemini implementation from 2026-12-21 stays in place as the failover leg, and the sim, the anchor, calibration, sign-in, and stats are untouched; model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-21 9:57 PM ET',
     title: 'LION CROWN LOGO, HEADER CSS SCALING & CHANGELOG POSTMORTEM (DEPLOY #1140)',
     notes: `Updated ParlayKings.net / ai.grimaldi.tv header, Kings Corner crown asset, and release documentation (SAM 1.7.2). Root cause & scope: earlier release notes compressed the asset/CSS rollout and left an inaccurate scope note about CHANGELOG redeploy state. Changes: (1) replaced crown.png in parlaykings-avatars R2 bucket with transparent crowned lion PNG (283 KB, image/png), removed crown-original-backup.png, and kept lion.jpg noted as a deprecated raw source file; (2) scaled .brand-crown to 50px desktop, 44px tablet (<=1120px), 46px mobile signed-in (translateY(-1px)), 40px mobile signed-out/Join Premium (.brand gap 5px, .word 19px), and 36px small mobile (<=405px, .word 17px), plus .kc-crown to 38px (vertical-align: -8px) in the shared ai Worker bundle; (3) documented verified failover/routing state and preserved all 30 bindings/secrets and grimaldi.tv untouched.`
@@ -24358,10 +24364,10 @@ SAM will now appear on your iPhone home screen just like a native app!`;
         }
         const actualProvider = provider;
         let failedOver = false;
-        let apiKeys = geminiApiKeys(env);
-        const backupMetaKeys = metaApiKeys(env);
-        if (apiKeys.length === 0 && backupMetaKeys.length === 0) {
-          throw new Error(`GEMINI_API_KEY and META_API_KEY are missing from your Cloudflare Worker variables.`);
+        let apiKeys = metaApiKeys(env);
+        const backupGeminiKeys = geminiApiKeys(env);
+        if (apiKeys.length === 0 && backupGeminiKeys.length === 0) {
+          throw new Error(`META_API_KEY and GEMINI_API_KEY are missing from your Cloudflare Worker variables.`);
         }
         const { text: trackRecord, calibrationParams } = await fetchPredictionHistory(env, actualProvider, extractMatchupHint(message));
         let finalCalibrationParams = calibrationParams;
@@ -24374,13 +24380,14 @@ SAM will now appear on your iPhone home screen just like a native app!`;
         let data;
         let thinkingText = "";
         let lastSim = null;
-        let usedKey = (apiKeys[0] || backupMetaKeys[0])?.label || "primary";
+        let usedKey = (apiKeys[0] || backupGeminiKeys[0])?.label || "primary";
         const keyErrors = [];
         if (chatDeadlineExceeded()) return chatDeadlineResponse();
-        // GEMINI HYDROGEN PRIMARY (Drew's order, 2026-12-21): native generateContent API
+        // META MUSE SPARK 1.3 PRIMARY (Drew's order, 2026-12-22: Meta back to primary;
+        // the 2026-12-21 Gemini promotion is reversed — Gemini Hydrogen is the failover again)
         for (const { key, label } of apiKeys) {
           try {
-            const result = await callGeminiNative(key, augmentedMessage, env);
+            const result = await callMeta(key, augmentedMessage, env, requestMeta);
             data = result.response;
             thinkingText = result.thinkingText;
             lastSim = result.lastSim || null;
@@ -24392,17 +24399,17 @@ SAM will now appear on your iPhone home screen just like a native app!`;
           }
         }
         if (!data) {
-          // META MUSE SPARK 1.3 AUTOMATIC FAILOVER: if all primary Gemini keys fail,
-          // seamlessly fall back to Meta Muse Spark 1.3 with the same prompt, tools, and sim.
-          for (const { key, label } of backupMetaKeys) {
+          // GEMINI HYDROGEN AUTOMATIC FAILOVER: if all primary Meta keys fail,
+          // seamlessly fall back to Gemini Hydrogen with the same prompt, tools, and sim.
+          for (const { key, label } of backupGeminiKeys) {
             try {
-              const result = await callMeta(key, augmentedMessage, env, requestMeta);
+              const result = await callGeminiNative(key, augmentedMessage, env);
               data = result.response;
               thinkingText = result.thinkingText;
               lastSim = result.lastSim || null;
               usedKey = label;
               failedOver = true;
-              console.log("Primary Gemini Hydrogen keys failed — Meta Muse Spark 1.3 backup answered this request.");
+              console.log("Primary Meta Muse Spark 1.3 keys failed — Gemini Hydrogen backup answered this request.");
               break;
             } catch (err) {
               keyErrors.push(`${label} key failed (${err.message})`);
