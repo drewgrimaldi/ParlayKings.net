@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-22 10:52 AM ET',
+    title: 'VERIFY-LOGIN ERROR DROPS THE PACKS TOO',
+    notes: `Follow-through on the 10:32 AM Premium-only change: the /api/verify-login sports-access error still told signed-in members "Parlay Kings $5 and $10 packs are for predictions on parlaykings.net only." That sentence is gone — the error now reads only "Full access to GRIMALDI.TV Sports requires Premium VIP ($25/month)." Copy only; the access check itself is unchanged. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-22 10:32 AM ET',
     title: 'PREMIUM IS THE ONLY THING FOR SALE',
     notes: `Drew's order (2026-12-22): "We can really only sell premium now." The 5 Predictions ($5) and 10 Predictions ($10) packs are removed from sale everywhere. CREDIT_TIERS now holds only premium, so /buy?tier=5 and /buy?tier=10 answer "Unknown pricing tier" and no Stripe checkout can be created for them; the webhook unlock can no longer match a pack amount either. The packs also came out of every sales surface: the Get-more-predictions menu in the chat (Premium row only), the SAM paywall (links carry Premium only; the guest message no longer says "grab a pack"), the paywall fallback text, and the signup notice that called a /buy redirect a "prediction pack purchase." What did not change: prediction credits themselves — the free daily allowance and any balance a customer already paid for still work exactly as before; nothing already bought was taken away. Model stays 1.7.2.`
@@ -22774,7 +22780,7 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
         return new Response(JSON.stringify({
           ok: false,
           sportsAccess: false,
-          error: "Parlay Kings $5 and $10 packs are for predictions on parlaykings.net only. Full access to GRIMALDI.TV Sports requires Premium VIP ($25/month)."
+          error: "Full access to GRIMALDI.TV Sports requires Premium VIP ($25/month)."
         }), { status: 403, headers: corsHeaders });
       }
       return new Response(JSON.stringify({
