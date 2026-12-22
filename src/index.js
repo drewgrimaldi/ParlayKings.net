@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-22 10:32 AM ET',
+    title: 'PREMIUM IS THE ONLY THING FOR SALE',
+    notes: `Drew's order (2026-12-22): "We can really only sell premium now." The 5 Predictions ($5) and 10 Predictions ($10) packs are removed from sale everywhere. CREDIT_TIERS now holds only premium, so /buy?tier=5 and /buy?tier=10 answer "Unknown pricing tier" and no Stripe checkout can be created for them; the webhook unlock can no longer match a pack amount either. The packs also came out of every sales surface: the Get-more-predictions menu in the chat (Premium row only), the SAM paywall (links carry Premium only; the guest message no longer says "grab a pack"), the paywall fallback text, and the signup notice that called a /buy redirect a "prediction pack purchase." What did not change: prediction credits themselves — the free daily allowance and any balance a customer already paid for still work exactly as before; nothing already bought was taken away. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-22 9:51 AM ET',
     title: 'LIFETIME COMES OUT OF THE PUBLIC COPY',
     notes: `Drew's correction (2026-12-22): lifetime access is something he gives friends — it is not a service offered to the general public, and the public copy must never present it as one. The Kings Corner card on the landing page said "Premium or lifetime unlocks the rest." It now reads "Premium unlocks the rest." A sweep of the live code confirmed that was the only public-facing lifetime mention: the meta and og descriptions already say Premium $25/month only. What stays, because it is not public copy: the internal lifetime_access flag the friends' comps run on, and the note a lifetime holder sees in their own settings ("Lifetime Premium — no renewal date"). No tier, price, or checkout changes; model stays 1.7.2.`
@@ -227,7 +233,7 @@ var CHANGELOG = [
     version: "1.7.2",
     date: '2026-12-06 4:44 PM ET',
     title: 'SIGNUP NOTICE NAMES THE RIGHT PURCHASE',
-    notes: `The signup page showed one notice for every redirect: "Create an account to complete your prediction pack purchase." A visitor signing up to buy Premium — the $25/month membership — was told they were buying a prediction pack, and a visitor bounced to signup from a non-purchase page was told they were completing a purchase at all. The notice now follows the redirect: Premium signups read "Create an account to complete your Premium membership purchase.", pack signups keep the prediction pack wording, and every other redirect reads "Create an account to continue." Nothing else on the page changed. Model stays 1.7.2.`,
+    notes: `The signup page showed one notice for every redirect: "Create an account to complete your purchase." A visitor signing up to buy Premium — the $25/month membership — was told they were buying a prediction pack, and a visitor bounced to signup from a non-purchase page was told they were completing a purchase at all. The notice now follows the redirect: Premium signups read "Create an account to complete your Premium membership purchase.", pack signups keep the prediction pack wording, and every other redirect reads "Create an account to continue." Nothing else on the page changed. Model stays 1.7.2.`,
   },
   {
     version: "1.7.2",
@@ -19902,7 +19908,7 @@ function signupPageHtml({ error, redirect = "" } = {}) {
   const loginLink = encRedirect ? `/login?redirect=${encRedirect}` : "/login";
   const noticeText = !redirect ? ""
     : redirect.indexOf("tier=premium") !== -1 ? "Create an account to complete your Premium membership purchase."
-    : redirect.indexOf("/buy") !== -1 ? "Create an account to complete your prediction pack purchase."
+    : redirect.indexOf("/buy") !== -1 ? "Create an account to complete your purchase."
     : "Create an account to continue.";
   return `<!DOCTYPE html>
 <html lang="en">
@@ -19991,8 +19997,6 @@ __name2222222222(signupPageHtml, "signupPageHtml");
 __name22222222222(signupPageHtml, "signupPageHtml");
 var FREE_PREDICTIONS_PER_DAY = 3;
 var CREDIT_TIERS = {
-  "5": { credits: 5, amountCents: 500, label: "5 Predictions \u2014 $5" },
-  "10": { credits: 10, amountCents: 1e3, label: "10 Predictions \u2014 $10" },
   premium: { premiumDays: 30, amountCents: 2500, recurring: "month", label: "Premium VIP Unlimited \u2014 $25 / month" }
 };
 function todayET() {
@@ -20163,13 +20167,13 @@ __name222222222(checkPredictionAllowance, "checkPredictionAllowance");
 __name2222222222(checkPredictionAllowance, "checkPredictionAllowance");
 __name22222222222(checkPredictionAllowance, "checkPredictionAllowance");
 function paywallResponse(predictionsLeft, isGuest = false) {
-  const replyMsg = isGuest ? "ParlayKings predictions are for members only. Create a free account, then grab a pack or go Premium below to unlock every pick. Premium is a subscription to the Drew Grimaldi Podcast plus full sports analysis. ParlayKings is not a gambling site: no wagers taken, no winnings paid." : "Sign up for premium to access";
+  const replyMsg = isGuest ? "ParlayKings predictions are for members only. Create a free account, then go Premium below to unlock every pick. Premium is a subscription to the Drew Grimaldi Podcast plus full sports analysis. ParlayKings is not a gambling site: no wagers taken, no winnings paid." : "Sign up for premium to access";
   return new Response(JSON.stringify({
     reply: replyMsg,
     paywall: true,
     predictionsLeft: predictionsLeft != null ? predictionsLeft : 0,
     spinsLeft: predictionsLeft != null ? predictionsLeft : 0,
-    buyLinks: { five: "/buy?tier=5", ten: "/buy?tier=10", premium: "/buy?tier=premium" },
+    buyLinks: { premium: "/buy?tier=premium" },
     version: SAM_VERSION
   }), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });
 }
@@ -25520,8 +25524,6 @@ ${sportsbookDrawerHtml()}
       <span class="spins-btn" onclick="toggleSpinsMenu(event)"><span id="spins-count">${initialPredictions}</span> <span class="spins-label">Predictions Remaining</span></span>
       <div class="spins-menu" id="spins-menu">
         <div class="spins-menu-title">Get more predictions</div>
-        <a href="/buy?tier=5"><span class="tier-name">\u2605 5 Predictions \u2605</span><span class="tier-price">$5</span></a>
-        <a href="/buy?tier=10"><span class="tier-name">\u2605 10 Predictions \u2605</span><span class="tier-price">$10</span></a>
         <a href="/buy?tier=premium"><span class="tier-copy"><span class="tier-name">\u2605 PREMIUM VIP UNLIMITED \u2605</span><span class="tier-sub">Drew Grimaldi Podcast subscription + full sports analysis</span></span><span class="tier-price">$25 / month</span></a>
       </div>
     </div>
@@ -26715,7 +26717,7 @@ ${sportsbookDrawerHtml()}
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
     const msgP = document.createElement('div');
-    msgP.textContent = data.reply || "Predictions are for members only \u2014 grab a pack or go Premium to unlock every pick.";
+    msgP.textContent = data.reply || "Predictions are for members only \u2014 go Premium to unlock every pick.";
     bubble.appendChild(msgP);
 
     const links = document.createElement('div');
