@@ -18706,7 +18706,7 @@ function isParlayLandingHost(hostname) {
 // parlaykings.net origin every app path (login, buy, stats, the SSO
 // handoff) exists on this same Worker, so serve those links same-host.
 function landingHtmlForHost() {
-  return LANDING_HTML.split("https://ai.grimaldi.tv/").join("/");
+  return LANDING_HTML.split("https://ai.grimaldi.tv/").join("/").replace("<head>", "<head>\n<link rel=\"canonical\" href=\"https://parlaykings.net/\">");
 }
 
 function landingEtToday() {
@@ -22553,6 +22553,9 @@ var ai_worker_current_default = {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if ((request.method === "GET" || request.method === "HEAD") && (url.hostname === "www.parlaykings.net" || (url.hostname === "parlaykings.net" && url.protocol === "http:"))) {
+      return new Response(null, { status: 301, headers: { Location: "https://parlaykings.net" + url.pathname + url.search } });
+    }
     if (request.method === "OPTIONS") {
       const optOrigin = request.headers.get("Origin") || "";
       if (optOrigin === "https://grimaldi.tv" || optOrigin === "https://www.grimaldi.tv") {
@@ -23290,7 +23293,9 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
       "/ncaaf": { sport: "NCAAF", h1: "College Football Sports Predictions Analysis", blurb: "NCAAF predictions analysis for the chaos slate. SAM runs the same Monte Carlo engine the NFL board gets." },
       "/ufc": { sport: "UFC", h1: "UFC Sports Predictions Analysis", blurb: "UFC fight analysis with striking, wrestling, and round-count modeling. Built for people who bet MMA, not a sportsbook lobby." },
       "/tennis": { sport: "Tennis", h1: "Tennis Sports Predictions Analysis", blurb: "ATP, WTA, and tennis predictions analysis from hold/break simulations. Independent of MGM and FanDuel tennis boards." },
-      "/wnba": { sport: "WNBA", h1: "WNBA Sports Predictions Analysis", blurb: "WNBA sports predictions analysis with the same SAM engine used on NBA and NFL." }
+      "/wnba": { sport: "WNBA", h1: "WNBA Sports Predictions Analysis", blurb: "WNBA sports predictions analysis with the same SAM engine used on NBA and NFL." },
+      "/nhl": { sport: "NHL", h1: "NHL Sports Predictions Analysis", blurb: "NHL predictions analysis from SAM: shots, goaltending, and special teams across the full slate \u2014 25,000-trial simulations, not a copy of the sportsbook board." },
+      "/ncaab": { sport: "NCAAB", h1: "College Basketball Sports Predictions Analysis", blurb: "NCAAB predictions analysis with the same SAM engine used on the NBA board: tempo, efficiency, and matchup edges across the college slate." }
     };
     if (sportLandings[url.pathname]) {
       const land = sportLandings[url.pathname];
@@ -25429,7 +25434,7 @@ ${samNetworkNavHtml({ signedIn: !!session, isAdmin: isSlateAdmin(session), curre
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Version Notes | SAM</title>
-${shareMetaTags()}
+${shareMetaTags({ path: "/changelog" })}
 <link rel="icon" href="/favicon.ico" type="image/png">
 <link rel="apple-touch-icon" href="/icon.jpg">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;600&family=Oswald:wght@700;800&display=swap" rel="stylesheet">
