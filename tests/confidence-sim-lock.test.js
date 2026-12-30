@@ -170,8 +170,25 @@ function loggedFields(tag, sim) {
     }
     nhlRange = { start: ifStart, end: i };
   }
+  // NBA calibration shave block (approved 2026-12-02, implemented
+  // 2026-12-30): a sanctioned rewrite site in the chat handler,
+  // immediately after the NHL shave (applyNbaCalibrationShave: 3 pts
+  // down-only at 70%+, floor 51; 50s and 60s bands untouched).
+  const nbaAnchor = 'applyNbaCalibrationShave(preShave)';
+  const nbaIdx = src.indexOf(nbaAnchor);
+  eq(nbaIdx >= 0, true, 'NBA shave application present');
+  let nbaRange = { start: -2, end: -1 };
+  if (nbaIdx >= 0) {
+    const ifStart = src.lastIndexOf('if (pick && !isFiftyFiftyWinner(pick.winner)', nbaIdx);
+    let i = src.indexOf('{', ifStart), depth = 0;
+    for (; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      if (src[i] === '}') { depth--; if (!depth) break; }
+    }
+    nbaRange = { start: ifStart, end: i };
+  }
   // 80+ band cap block (2026-10-28): a sanctioned rewrite site in the
-  // chat handler, immediately after the NHL shave.
+  // chat handler, immediately after the NBA shave.
   const capAnchor = 'applyTopBandConfidenceCap(preCap)';
   const capIdx = src.indexOf(capAnchor);
   eq(capIdx >= 0, true, '80+ band cap application present');
@@ -185,9 +202,9 @@ function loggedFields(tag, sim) {
     }
     capRange = { start: ifStart, end: i };
   }
-  const allowed = lockRanges.concat([{ start: calStart, end: calEnd }, anchorRange, defRange, nhlRange, capRange]);
+  const allowed = lockRanges.concat([{ start: calStart, end: calEnd }, anchorRange, defRange, nhlRange, nbaRange, capRange]);
   const strays = writes.filter((k) => !allowed.some((r) => k > r.start && k < r.end));
-  eq(strays.length, 0, 'no pick.confidence rewrite outside sim lock + calibration + fifty stand + market anchor + NHL shave + 80+ band cap');
+  eq(strays.length, 0, 'no pick.confidence rewrite outside sim lock + calibration + fifty stand + market anchor + NHL shave + NBA shave + 80+ band cap');
 
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

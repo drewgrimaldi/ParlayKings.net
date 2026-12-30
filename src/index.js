@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-30 12:48 PM ET',
+    title: 'NBA 70+ SHAVE — THE DEC 2 APPROVAL, IMPLEMENTED',
+    notes: `Drew's order (2026-12-30), closing the open item the calibration briefs kept flagging: the NBA 70%+ 3-point shave he approved on 2026-12-02 was never implemented — the only shave in the code was the NHL one. It is in now, wired the same way: an NBA pick's published confidence takes a down-only shave of 3 points at 70% or above, after band calibration and before the 80+ band cap, floor 51, exact-50 untouched (the 50/50 rule owns it). The 50s and 60s bands are untouched — no shave was approved for them, and the 2026-12-29 brief measured the 60s band at +5.3 against the 70s band's -16.3 (n=94). Market-anchor picks are not shaved in effect: the anchor gate sets their logged confidence to the market's implied price after this runs. Already-logged picks are unchanged. Covered by tests/nba-calibration-shave.test.js; the confidence-write census in tests/confidence-sim-lock.test.js now counts the NBA shave as a sanctioned rewrite site. Untouched: shrinkage 0.40, down-only band calibration, the NHL shave, the 80+ cap at 79, the 50/50 rule, grading. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-22 9:48 PM ET',
     title: 'SPORTSBOOK BACKDROP FULLY TRANSPARENT — BACKGROUND SHOWS 100%',
     notes: `Drew's order (2026-12-22): the page behind the open Sportsbook panel must show at 100% — no shade, no blur, nothing over it. The backdrop is now fully transparent; it still catches taps outside the panel to close it, but it lays nothing over the page.`
@@ -16597,6 +16603,28 @@ function applyNhlCalibrationShave(confidencePct) {
   return confidencePct;
 }
 __name(applyNhlCalibrationShave, "applyNhlCalibrationShave");
+const NBA_CALIBRATION_SHAVE_70PLUS_PTS = 3;
+function applyNbaCalibrationShave(confidencePct) {
+  // NBA calibration shave (approved by Drew 2026-12-02 on the
+  // calibration brief; implemented 2026-12-30 on Drew's order): the
+  // NBA 70s band is the model's persistent leak - the 2026-12-29
+  // brief measured the league at 61.5% against 72.1% stated over the
+  // trailing 30 days (n=135), with the 70s band the worst of it at
+  // -16.3 (n=94), while the 60s band ran +5.3. NBA published
+  // confidence takes a down-only shave of 3 points at 70% or above,
+  // after band calibration and before the 80+ band cap. The 50s and
+  // 60s bands are untouched - no shave was approved for them.
+  // Down-only by construction: it can only lower a number, never
+  // raise one. The floor is 51 - a logged pick must stand on a side -
+  // and exact-50 is untouched (the 50/50 rule owns it). Market-anchor
+  // picks are not shaved in effect: the logger's anchor gate sets
+  // their logged confidence to the market's implied price after this
+  // runs.
+  if (typeof confidencePct !== "number" || confidencePct <= 50) return confidencePct;
+  if (confidencePct >= 70) return Math.max(51, confidencePct - NBA_CALIBRATION_SHAVE_70PLUS_PTS);
+  return confidencePct;
+}
+__name(applyNbaCalibrationShave, "applyNbaCalibrationShave");
 const TOP_BAND_CONFIDENCE_CAP_PCT = 79;
 function applyTopBandConfidenceCap(confidencePct) {
   // 80+ band cap (2026-10-28): the trailing-30d calibration review found
@@ -24665,6 +24693,14 @@ ${sim.why}`;
           const shavedConfidence = applyNhlCalibrationShave(preShave);
           if (shavedConfidence !== preShave) {
             console.log(`NHL calibration shave: ${actualProvider} confidence ${preShave}% -> ${shavedConfidence}%`);
+            pick.confidence = shavedConfidence;
+          }
+        }
+        if (pick && !isFiftyFiftyWinner(pick.winner) && typeof pick.confidence === "number" && normalizeLeague(pick.league) === "NBA") {
+          const preShave = pick.confidence;
+          const shavedConfidence = applyNbaCalibrationShave(preShave);
+          if (shavedConfidence !== preShave) {
+            console.log(`NBA calibration shave: ${actualProvider} confidence ${preShave}% -> ${shavedConfidence}%`);
             pick.confidence = shavedConfidence;
           }
         }
