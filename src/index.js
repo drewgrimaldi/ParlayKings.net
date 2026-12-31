@@ -29,301 +29,7 @@ var CHANGELOG = [
     version: "1.7.2",
     date: '2026-12-31 1:50 PM ET',
     title: 'KEY-PLAYER NEWS SEARCH — BEFORE THE MONTE CARLO',
-    notes: `Drew's order (2026-12-31), after 10 of the day's 75 logged picks had to be deleted because their writeups were built around players who were not playing (bowl opt-outs the roster feed never carried, UConn's Demary Jr. and Solo Ball, Marquette's Nigel James Jr., Louisiana's Cooper and Harris, and more — every one caught after logging by the Freedom/Justice/Liberty scans, none caught at creation). The matchup research search is now focused on key players and runs BEFORE the Monte Carlo loop. In runMatchupSimulation, right after the roster gate passes and before runMatchupSimulationCore is called, the wrapper identifies each team's key player from the gated rosters — getKeyPlayerFactor (the usage QB in football, the top scorer in basketball, the usage goalie in hockey), the probable starting pitchers in MLB, the top scorers in soccer — and searches the live ESPN league news feed for current stories naming those players (new fetchKeyPlayerResearch / selectKeyPlayerStories, sharing the research bundle's cached feed fetch, now fetchEspnLeagueNewsArticles). Two outcomes: (1) HARD OUT — a story naming the key player carries an explicit out signal in the same sentence or headline (ruled out, will not play, opted out, out indefinitely, season-ending, injured reserve, surgery) and the matchup is declined with a CANNOT_VERIFY before any trial runs, because the roster data pricing the game through him has not caught up with the news; no pick is produced rather than a pick built on a player who is not playing. (2) NO HARD OUT — the focused stories ride into the writer's context as a KEY PLAYER NEWS block ahead of the top stories and rosters, with the instruction that a key player reported questionable, doubtful, or a game-time decision is not to be built around as his team's engine. Fail-open throughout: no feed, no story, or any error and the simulation proceeds exactly as before — the morning scans (Freedom 6:40, Justice 6:55, Liberty 7:00) remain the second net, and this check only sees stories the ESPN league feed carries. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule (Out/IR dropped, Questionable/Day-To-Day stay). Covered by tests/key-player-news-search.test.js. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-30 12:48 PM ET',
-    title: 'NBA 70+ SHAVE — THE DEC 2 APPROVAL, IMPLEMENTED',
-    notes: `Drew's order (2026-12-30), closing the open item the calibration briefs kept flagging: the NBA 70%+ 3-point shave he approved on 2026-12-02 was never implemented — the only shave in the code was the NHL one. It is in now, wired the same way: an NBA pick's published confidence takes a down-only shave of 3 points at 70% or above, after band calibration and before the 80+ band cap, floor 51, exact-50 untouched (the 50/50 rule owns it). The 50s and 60s bands are untouched — no shave was approved for them, and the 2026-12-29 brief measured the 60s band at +5.3 against the 70s band's -16.3 (n=94). Market-anchor picks are not shaved in effect: the anchor gate sets their logged confidence to the market's implied price after this runs. Already-logged picks are unchanged. Covered by tests/nba-calibration-shave.test.js; the confidence-write census in tests/confidence-sim-lock.test.js now counts the NBA shave as a sanctioned rewrite site. Untouched: shrinkage 0.40, down-only band calibration, the NHL shave, the 80+ cap at 79, the 50/50 rule, grading. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 9:48 PM ET',
-    title: 'SPORTSBOOK BACKDROP FULLY TRANSPARENT — BACKGROUND SHOWS 100%',
-    notes: `Drew's order (2026-12-22): the page behind the open Sportsbook panel must show at 100% — no shade, no blur, nothing over it. The backdrop is now fully transparent; it still catches taps outside the panel to close it, but it lays nothing over the page.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 9:42 PM ET',
-    title: 'SPORTSBOOK BACKDROP BLUR REMOVED',
-    notes: `Drew's order (2026-12-22): the redesigned panel's backdrop blurred the page behind it, and he never asked for that. The blur is gone — the backdrop is the original plain dark dim again. Panel and restored tab unchanged.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 9:40 PM ET',
-    title: 'SPORTSBOOK TAB RESTORED — LONG AND NARROW, EXACTLY AS IT WAS',
-    notes: `Drew's order (2026-12-22): the panel redesign also swapped the gold SPORTSBOOK edge tab for a shorter, wider one, and the tab was never part of the ask — Drew had already called the long narrow tab perfect that morning. The tab is restored to its exact pre-redesign form: long, narrow, gold gradient, mid-page on the right edge. The redesigned panel behind it is unchanged.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 8:45 PM ET',
-    title: 'SPORTSBOOK PANEL REDESIGNED — SPRING SLIDE, BRAND GLOW, TAP RIPPLES',
-    notes: `Drew's order (2026-12-22): the Sportsbook panel had to be something good — cool and interactive, no title, no tagline, no wasted space. Design by Gemini (Drew's standing split: Gemini does design, Freedom builds and verifies), built into the page exactly as designed: a metallic gold edge tab with a light sheen that sweeps down it; tap it and the panel springs out from the right edge on a spring curve, hugging the screen edge with a gold rail down its side; the five book rows stagger in one after another, each row lights up with its own book's brand color and a light sweep when touched, with a tap ripple and an outward arrow; the close button floats outside the panel so nothing inside wastes an inch; swipe the panel right and it closes. Same five books, same links, same legal footer. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 7:45 PM ET',
-    title: 'SPORTSBOOK PANEL: COMES OUT ON TAP, NO EXTRA SPACE',
-    notes: `Drew's order (2026-12-22): people click the SPORTSBOOK tab and the panel comes out — and get rid of all the extra space. The empty header band is gone (a small round close button only, no title), the panel hugs its content instead of stretching to a fixed height with the footer shoved to the bottom, the oversized rows are compact cards in the site's purple and gold, and all five books fit without scrolling. The tab, the links, and every word of the panel text are unchanged. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 7:12 PM ET',
-    title: 'SPORTSBOOK SIDE TAB MOVES TO THE MIDDLE',
-    notes: `Drew's order (2026-12-22): move the yellow SPORTSBOOK side tab up to the middle of the page. It sat at 66% of the viewport height on desktop and 70% on phones; both now sit at 50% (the tab already centers on its anchor with translateY(-50%), so it is truly mid-page at every width). Nothing else about the tab changes — same long gold tab Drew restored this morning. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 7:05 PM ET',
-    title: 'DESKTOP BOARD CARDS STOP SQUEEZING THE BREAKDOWN',
-    notes: `Drew's order (2026-12-22, with two laptop photos): ParlayKings.net "looks bad on desktop but great on mobile" — leave mobile exactly as it is, fix desktop. Cause: above 767px the board cards (.slate-card, and the Kings Corner pick rows) are a no-wrap flex row, so an opened SAM breakdown — built to take the full card width — squeezed into the row as a side column, crushing the matchup into a word-per-line stack on the left and stranding the writeup on the right half of the screen. Under 767px the cards stack, which is why mobile looked right. Fix (desktop widths only, @media min-width:768px, appended at the end of the landing stylesheet): the card rows may wrap, an open breakdown takes its own full-width row under the pick line, and the matchup keeps a readable minimum width. No mobile rule is touched. Verified rendered at 1280px (breakdown spans the card) and at 390px (unchanged). Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 4:47 PM ET',
-    title: 'KINGS CORNER WORDS UNSMOOSHED — SUBHEADS RUN FULL WIDTH',
-    notes: `Drew's order (2026-12-22, with his screenshot): the Kings Corner words were "all smooshed to the left." Cause: the panel subhead sat inside the title row's flex cell, sharing the row with the View Full Slate link, so it wrapped at 199px on a 390px phone while the right half of the card sat empty. Fix: in all three board panels (Kings Corner, Today's Board, Recent Performance — same shared head pattern, same squeeze) the subhead now sits directly under the title row as a full-width line of the panel (317px at phone width). The words themselves are unchanged, and the title rows look exactly as before. Verified rendered at 390px. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 12:14 PM ET',
-    title: 'HERO HIDE FIXED ON PHONES — THE HEADLINE GOES TOO',
-    notes: `Correction to the 12:09 PM entry below, caught by Drew on his phone at 12:11 PM: the paragraph and buttons hid, but the "Every Game. Analyzed Daily." headline — the exact part he named — still showed on mobile. Cause: a phone-width stylesheet rule (.hero h1.short{display:block}) ties the hide rule on specificity and sits later in the sheet, so it won on phones; desktop hid fine, which is why the first check passed. The hide rule is now display:none!important and also covers the .tag line ("The greatest, most accurate simulation on the web"), which still showed signed-in on desktop widths. Verified at phone width (390px) and desktop width with the signed-in state applied. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 12:09 PM ET',
-    title: 'HERO PITCH DISAPPEARS ONCE YOU ARE SIGNED IN',
-    notes: `Drew's order (2026-12-22): the top pitch — the "Every Game. Analyzed Daily." headline and the words underneath it — should disappear once signed in. showSignedIn() (the landing page's existing session check) now adds a signed-in class to the hero, and the hero copy hides under it: both headlines, the SAM 1.7.2 paragraph, and the pitch buttons. The live stats bar (games analyzed today, yesterday, last 30 days) stays — it is data, not pitch — and the hero's padding tightens so the board moves up. Signed-out visitors see the pitch exactly as before. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 12:02 PM ET',
-    title: 'DISCLAIMER WEARS THE HEADER LOGO NOW',
-    notes: `Drew's order (2026-12-22, with his screenshot of the disclaimer gate): the gate's icon was the square app icon — put the ParlayKings logo that's in the header there instead. The disclaimer card now shows the wide transparent lockup (/assets/logo-wide.png) at 240px wide, no rounded-square crop and no ring shadow; the old .disclaimer-icon rule (52px square, object-fit cover) is replaced in both templates that carry it. The disclaimer text and the I Understand button are untouched. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 11:58 AM ET',
-    title: 'SPORTSBOOK SIDE TAB IS LONG AND YELLOW AGAIN',
-    notes: `Drew's order (2026-12-22): "make the side tab long and yellow like it was — I liked the old look for that better." The SPORTSBOOK edge tab's own base style was always the long gold tab (gold gradient #F4D03F to #C9A227, dark text, tall padding); the short purple tab came from a later override block that re-skinned it with !important (purple gradient, gold monospace text, 10px 5px padding). That override rule is removed — nothing else in the block was touched — so the tab returns to its original long gold form at its settled spot, two-thirds down the right edge. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 11:56 AM ET',
-    title: 'HEADER LOGO FILLS THE BAR LOGGED OUT TOO',
-    notes: `Drew's screenshot (2026-12-22): the logged-out phone header still did not look good — the crowding step-down from the previous entry shrank the logo to 44px whenever the Join Premium button shared the bar. Removed: the logo now holds 56px in the 62px mobile bar whether logged in or out. Verified rendered signed-out at 390px and 360px — logo 168x56, Join Premium in the bar at 390, no horizontal overflow at either width. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 11:51 AM ET',
-    title: 'HEADER LOGO FILLS THE BAR',
-    notes: `Drew's order (2026-12-22, with his phone screenshot): the wide header logo was too small in the bar — make it fill the whole spot. .brand-logo now runs 60px tall on desktop (68px bar), 54px at 1120px and under, and 56px at 820px and under (62px mobile bar, where the lockup sits centered between the menu and bell buttons). One guard kept from the old crown tuning: at 405px and under with the gold Join Premium button visible, the logo steps down to 44px so the top bar never crowds or clips. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 11:47 AM ET',
-    title: 'WIDE LOGO IN THE PARLAYKINGS.NET HEADER',
-    notes: `Drew's order (2026-12-22): the wide crowned-lion PARLAYKINGS lockup goes in the header. His upload had flattened to white; the transparency he said it was supposed to have was restored by border flood-fill keying (interior whites — chin fur, letter highlights — preserved), and the transparent PNG (1125x375) is embedded as LOGO_WIDE_BASE64, served at /assets/logo-wide.png as image/png. The parlaykings.net landing header's brand slot — previously the crown image plus the "ParlayKings.net" text wordmark — now shows the wide logo at 48px tall. The crown image itself is untouched (Kings Corner still uses it), and the club page's header banner is unchanged. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 11:41 AM ET',
-    title: 'FULL PARLAYKINGS LOGO IS THE ICON NOW',
-    notes: `Drew's order (2026-12-22): the full crowned-lion PARLAYKINGS logo he supplied is now the favicon and the application icon, replacing the lion-head-only icon from this morning. The white baked into the supplied JPEG was flood-filled from the borders and replaced with the shield's own deep purple (RGB 49,4,67, the median of the wordmark shield), per Drew's "add a purple background if you need to" — the artwork itself is untouched, interior whites (chin fur, letter highlights) preserved. FAVICON_BASE64 now holds the 512x512 PNG of the full lockup on that purple; faviconResponse serves it at /favicon.ico and /icon.jpg, and every apple-touch-icon link points at /icon.jpg, so the one asset covers the browser favicon and the application icon. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 10:55 AM ET',
-    title: 'ONE LOGIN FOR BOTH SITES — GRIMALDI.TV SIGN-IN IS A REAL SIGN-IN NOW',
-    notes: `Drew's order (2026-12-22): "Both websites need to work off the same logins in SAM_Bettors in supabase." They already verified against the same table, but grimaldi.tv's menu sign-in only called /api/verify-login, which checked the password and set NO session — the site stored the name locally and the board stayed locked (Drew hit exactly this: signed in as Grimillionaire on grimaldi.tv, picks still locked). Now a successful verify-login mints the same session parlaykings.net's /login mints — createSessionToken with the bettor's id, the sam_session cookie, and the shared .grimaldi.tv sports cookies — with credentialed CORS for the grimaldi.tv origins (echoed origin + Allow-Credentials on both the response and the global OPTIONS preflight) so the browser accepts the cookies from the cross-origin call. The grimaldi.tv sign-in now sends credentials and reloads after success so the board re-reads with the real session. Also: /api/landing-board now answers 401 when a session's bettorRecordId no longer resolves to a sam_bettors row, instead of dressing a dead session up as a free plan — a sign-in that maps to no account is signed out, not free. The 403 sports-access gate in verify-login is unchanged: no session is minted without sports access, exactly as /login withholds the shared cookies. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 10:52 AM ET',
-    title: 'VERIFY-LOGIN ERROR DROPS THE PACKS TOO',
-    notes: `Follow-through on the 10:32 AM Premium-only change: the /api/verify-login sports-access error still told signed-in members "Parlay Kings $5 and $10 packs are for predictions on parlaykings.net only." That sentence is gone — the error now reads only "Full access to GRIMALDI.TV Sports requires Premium VIP ($25/month)." Copy only; the access check itself is unchanged. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 10:32 AM ET',
-    title: 'PREMIUM IS THE ONLY THING FOR SALE',
-    notes: `Drew's order (2026-12-22): "We can really only sell premium now." The 5 Predictions ($5) and 10 Predictions ($10) packs are removed from sale everywhere. CREDIT_TIERS now holds only premium, so /buy?tier=5 and /buy?tier=10 answer "Unknown pricing tier" and no Stripe checkout can be created for them; the webhook unlock can no longer match a pack amount either. The packs also came out of every sales surface: the Get-more-predictions menu in the chat (Premium row only), the SAM paywall (links carry Premium only; the guest message no longer says "grab a pack"), the paywall fallback text, and the signup notice that called a /buy redirect a "prediction pack purchase." What did not change: prediction credits themselves — the free daily allowance and any balance a customer already paid for still work exactly as before; nothing already bought was taken away. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 9:51 AM ET',
-    title: 'LIFETIME COMES OUT OF THE PUBLIC COPY',
-    notes: `Drew's correction (2026-12-22): lifetime access is something he gives friends — it is not a service offered to the general public, and the public copy must never present it as one. The Kings Corner card on the landing page said "Premium or lifetime unlocks the rest." It now reads "Premium unlocks the rest." A sweep of the live code confirmed that was the only public-facing lifetime mention: the meta and og descriptions already say Premium $25/month only. What stays, because it is not public copy: the internal lifetime_access flag the friends' comps run on, and the note a lifetime holder sees in their own settings ("Lifetime Premium — no renewal date"). No tier, price, or checkout changes; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 9:14 AM ET',
-    title: 'FAVICON GOES TRANSPARENT',
-    notes: `Drew's correction (2026-12-22): the crowned lion favicon from the 8:55 AM entry went up with the white background baked into his JPEG. The white is now cut out — the icon served at /favicon.ico and /icon.jpg is the same lion as a transparent 512x512 PNG, so it sits directly on the site's dark background (and on any browser theme) with no white box. faviconResponse now serves image/png and the pages' icon link tags declare image/png. Nothing else changed; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 8:55 AM ET',
-    title: 'NEW CROWNED LION FAVICON',
-    notes: `Drew's order (2026-12-22): the crowned gold lion head he supplied is now the ParlayKings icon. The FAVICON_BASE64 artwork served at /favicon.ico and /icon.jpg (browser tab, bookmarks, home-screen icon, push notifications) is replaced with his new lion — gold lion in profile wearing a gold crown with purple gems — rendered as a 512x512 JPEG. Nothing else changed; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-22 8:20 AM ET',
-    title: 'META BACK TO PRIMARY, GEMINI HYDROGEN BACK TO FAILOVER',
-    notes: `Drew's order (2026-12-22): swap the engines back. The 2026-12-21 promotion is reversed in the chat/slate dispatch: Meta Muse Spark 1.3 is the primary again (the metaApiKeys loop through callMeta/requestMeta) and Gemini Hydrogen returns to the automatic failover, answering only when every Meta key fails (the geminiApiKeys loop through callGeminiNative, with the failedOver flag set when it answers). Nothing else moved: the native Gemini implementation from 2026-12-21 stays in place as the failover leg, and the sim, the anchor, calibration, sign-in, and stats are untouched; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-21 9:57 PM ET',
-    title: 'LION CROWN LOGO, HEADER CSS SCALING & CHANGELOG POSTMORTEM (DEPLOY #1140)',
-    notes: `Updated ParlayKings.net / ai.grimaldi.tv header, Kings Corner crown asset, and release documentation (SAM 1.7.2). Root cause & scope: earlier release notes compressed the asset/CSS rollout and left an inaccurate scope note about CHANGELOG redeploy state. Changes: (1) replaced crown.png in parlaykings-avatars R2 bucket with transparent crowned lion PNG (283 KB, image/png), removed crown-original-backup.png, and kept lion.jpg noted as a deprecated raw source file; (2) scaled .brand-crown to 50px desktop, 44px tablet (<=1120px), 46px mobile signed-in (translateY(-1px)), 40px mobile signed-out/Join Premium (.brand gap 5px, .word 19px), and 36px small mobile (<=405px, .word 17px), plus .kc-crown to 38px (vertical-align: -8px) in the shared ai Worker bundle; (3) documented verified failover/routing state and preserved all 30 bindings/secrets and grimaldi.tv untouched.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-21 7:30 PM ET',
-    title: 'PRIMARY ENGINE UPGRADE, NATIVE API & SITE-WIDE UI POLISH',
-    notes: `Upgraded the primary SAM 1.7.2 inference engine and polished both ai.grimaldi.tv and ParlayKings.net: (1) promoted the next-generation reasoning engine to primary across live chats and automated slates, with automatic failover to the backup engine if primary keys hit quota or transient errors; (2) migrated the primary engine off the compatibility proxy onto the native structured generation API with native system instructions, native function declarations, exact multi-hop thought-signature preservation across parallel tool calls, and clean reasoning separation; (3) structured static system rules and tool schemas for maximum implicit prefix caching with live cache-hit telemetry in worker logs; (4) enabled adaptive thinking depth (medium on initial tool routing, high on simulation synthesis and final answers) with two-step jittered retry on transient errors and no artificial fetch timers; and (5) refreshed the ai.grimaldi.tv chat UI, ParlayKings.net landing page, and /board with cohesive royal-purple and gold glassmorphic depth, gold focus accents, subtle card hover elevation, and improved footer contrast. Simulation math, calibration, sign-in, and stats remain untouched; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-21 12:33 PM ET',
-    title: 'STATS PAGE IS PUBLIC',
-    notes: `Drew's order (2026-12-21): the stats page is public. The login redirect and the Premium gate on /stats are removed \u2014 anyone can see the full graded record, and search engines can crawl a page that has sat in the sitemap, blocked from Google, since November. Nothing else changed: sign-in, Premium, the model, the sim, and calibration are untouched; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-20 7:05 PM ET',
-    title: 'MARKET ANCHOR MOVED INTO THE PREDICTION PATH',
-    notes: `Drew's order (2026-12-20): the market anchor is part of the actual code, not part of the log. The anchor gate (Polymarket stash, snapshot resolution, team-name guard, shadow guard, marketAnchorDecision) ran only inside the logger, so on a normal chat the reply was returned before logging and a user could be shown the model's original side while the record logged the anchor's flip to the favorite. The gate is now applyMarketAnchorGate and /api/chat runs it before the reply is finalized: on a flip the pick object, the reply text (which gains the anchor note), and the Airtable record all carry the same winner and confidence. The logger calls the same gate at the point it always ran as a backstop; an applied-flag makes that call a no-op so the shadow-guard verdict stays computed on the model's original pick. The decision bars (40% implied floor, 15-point dissent cap), the sim, shrinkage 0.40, and calibration are untouched. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-19 9:30 PM ET',
-    title: 'BACKUP ENGINE TUNING & FAILOVER HARDENING',
-    notes: `Optimized the backup inference path for ParlayKings / SAM 1.7.2: (1) switched from fixed high reasoning_effort to adaptive thinking_config (medium on initial tool-routing turns, high once tool results are back or on final synthesis) with include_thoughts enabled and safe <thought>-tag extraction so reasoning surfaces cleanly without leaking into replies; (2) preserved message-level extra_content / thought signatures across multi-hop tool loops; (3) removed ignored temperature sampling parameter and removed the artificial 120s fetch timeout on the backup path; (4) reordered augmentedMessage so the stable trackRecord/context block precedes turn-specific historyContext to extend automatic 95% prefix cache hits; and (5) added HTTP 524 and 2-step jittered backoff to backup transient retries for large slate bursts. Primary engine, sim math, calibration, and UI are untouched; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-19 8:29 PM ET',
-    title: 'AI.GRIMALDI.TV FORWARD REMOVED',
-    notes: `Drew's order (2026-12-19): get the forwarding off the website. The 2026-12-18 block that sent every non-admin visitor of ai.grimaldi.tv to parlaykings.net with a 302 is deleted \u2014 the chat home on ai.grimaldi.tv loads for everyone again, exactly as it did before 2026-12-18. Nothing else changed: the /api/chat admin block on ai.grimaldi.tv stays as it was, sessions and sign-in are untouched, parlaykings.net is untouched, and the model, the sim, and calibration are untouched; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-19 2:50 PM ET',
-    title: 'GEMINI HYDROGEN BACKUP IS BACK \u2014 SECOND DOOR RESTORED',
-    notes: `Drew's order (2026-12-19): wire the Gemini Hydrogen backup back in. The 2026-12-19 morning run-all lost 107 of 116 games to the Meta quota cutoff ("Cooling Down") because SAM had no second door since Google's removal on 2026-12-18. The failover removed that day is restored exactly as it stood on 2026-12-13: requestGemini, geminiApiKeys, the GEMINI_MODEL / GEMINI_URL constants (gemini-4-hydrogen on Google's OpenAI-compatible endpoint), the failover branch behind the Meta key loop, and the failedOver flag in the chat response and the background-job serializers. The GEMINI_API_KEY / GEMINI_API_KEY_BACKUP worker secrets never left the Worker and are read again. Meta stays the primary and the only Airtable provider target; the backup answers only when every Meta key fails. The ai.grimaldi.tv admin-only chat gate, the model, the sim, and calibration are untouched; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-18 12:45 PM ET',
-    title: 'GOOGLE REMOVED \u2014 META ONLY, KEYS LEFT IN PLACE',
-    notes: `Drew's order (2026-12-18): Google is out of SAM entirely. The Gemini Hydrogen failover wired up on 2026-12-13 is removed end to end \u2014 requestGemini, geminiApiKeys, the GEMINI_MODEL / GEMINI_URL constants, the failover branch behind the Meta key loop, and the failedOver flag are all gone. SAM runs on Meta Muse Spark 1.3 only: if every Meta key fails, the chat now returns the trouble-connecting reply instead of failing over to Google. Per Drew's order the GEMINI_API_KEY and GEMINI_API_KEY_BACKUP worker secrets are left bound and untouched \u2014 nothing calls them anymore. The model, the sim, and calibration are untouched; model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-18 11:25 AM ET',
-    title: 'AI.GRIMALDI.TV CHAT IS ADMIN-ONLY',
-    notes: `Drew's order (2026-12-18): users no longer get access to the chat at ai.grimaldi.tv \u2014 it was burning model usage. The chat page there now sends everyone who is not the slate admin to parlaykings.net, and /api/chat on that host answers 403 to non-admins before any allowance check or model call. SAM 1.7.2 itself is untouched and stays up: the run-all keeps running under the Grimillionaire admin exactly as before, sign-in and sessions are unchanged, the league-room data endpoints are unchanged, the 3-a-day chat allowance is unchanged, and parlaykings.net is not affected. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-18 11:15 AM ET',
-    title: 'SAM CHAT REFERENCES REMOVED FROM THE PARLAYKINGS.NET PLANS',
-    notes: `Drew's order (2026-12-18): the two plan bullets that referenced the SAM chat are removed from the parlaykings.net landing page \u2014 the Free plan's "Ask SAM (Sports Analysis Machine 1.7.2)" bullet and the Premium plan's "Ask SAM unlimited" bullet. Nothing else on the page changed. The chat allowance is unchanged (3 free a day), and the analyzer at ai.grimaldi.tv is untouched. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-17 3:40 PM ET',
-    title: 'ASK SAM REMOVED FROM THE PARLAYKINGS.NET MENU',
-    notes: `Drew's order (2026-12-17): the Ask SAM item no longer appears in the menu on parlaykings.net \u2014 gone from the shared site menu and from the chat home's menu as served on parlaykings.net. The analyzer itself at ai.grimaldi.tv is untouched, and its own menu keeps its Launch Sports Analyzer home link exactly as before. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-17 3:35 PM ET',
-    title: 'ASK SAM CARD REMOVED FROM THE LANDING PAGE',
-    notes: `Drew's order (2026-12-17): the Ask SAM feature card in the landing page's Inside the Club row is removed entirely \u2014 the card, its icon, and its copy are gone. The other three cards in the row (The Daily Board, The Full Record, Sports Rooms) are exactly as they were. Ask SAM itself is untouched: the menu item, the chat, and the plan bullets all still work as before. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-16 7:45 PM ET',
-    title: 'ASK SAM CARD NO LONGER NAMES THE ANALYZER ADDRESS',
-    notes: `Drew's catch (2026-12-16): the Ask SAM feature card on the landing page still ended with "Built into the club at Ai.Grimaldi.tv." That sentence is gone \u2014 the card now ends at "on demand." A sweep of the landing page confirms no other visible-text mention of the address remains; the working sign-in, signup, and Premium links are unchanged. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-16 7:31 PM ET',
-    title: 'LAUNCH SAM MENU ITEM REMOVED',
-    notes: `Drew's order (2026-12-16): the "Launch SAM 1.7.2 Sports Analyzer" item is removed from the ParlayKings.net nav \u2014 both the desktop header and the phone sandwich menu. That item was the site's doorway into ai.grimaldi.tv; the analyzer itself is untouched and still answers at its own address, and the menu's other items (Start Free, Join Premium, Sports Rooms, Results, Sign In) are exactly as they were. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-16 7:21 PM ET',
-    title: 'EVERY FREE CONVERSATION COUNTS; OUT MEANS PREMIUM',
-    notes: `Drew's order (2026-12-16): the free Ask SAM allowance \u2014 3 a day \u2014 now counts every conversation message, not only messages that produce a pick. Before this change the daily counter only moved when a pick was generated, so a free account could chat all day for nothing. Now each message from a free account or a guest charges the day's allowance; a paid pack credit is still charged only when a pick is produced, and an already-logged pick served from the record still costs nothing, per the standing rule. When the allowance is gone, the reply is Drew's line \u2014 "Sign up for premium to access" \u2014 with the Premium buy link attached. Premium and lifetime accounts are untouched. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-16 9:58 AM ET',
-    title: 'PREMIUM UNLOCKS ONLY ON A PAID CHECKOUT',
-    notes: `Drew's order (2026-12-16) after an account was found holding Premium it never paid for. The hole: the Stripe webhook unlocked Premium on checkout.session.completed without ever checking the session was actually paid, the purchase-return check accepted a merely complete session the same way, and a purchase event with no amount on it defaulted to the Premium tier. All three are closed \u2014 an unlock now requires Stripe to report the checkout paid (or no payment required), and an event with no amount unlocks nothing. The unearned Premium was removed from the account that held it. Paying members are unaffected: a paid checkout unlocks exactly as before. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-16 8:32 AM ET',
-    title: 'GET 5 FREE PICKS DAILY',
-    notes: `Drew's copy call (2026-12-16): the hero button now says Get 5 Free Picks Daily — the daily is the point. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-16 8:10 AM ET',
-    title: 'START FREE UP TOP, EMAIL REQUIRED AT SIGNUP',
-    notes: `Drew's order (2026-12-16), closing the two verified leaks from the growth audit: the landing header gains a Start Free button beside Sign In (desktop and the phone menu), the hero gains a Get 5 Free Picks button, and both hide themselves once a visitor is signed in. Signup now requires an email — the form marks it required and the server rejects a missing or invalid address — so every free account is reachable for picks and account recovery. Existing accounts are untouched. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-15 8:40 PM ET',
-    title: 'FIVE FREE PICKS A DAY',
-    notes: `Drew's order (2026-12-15): the free board goes from three picks to five. boardVisiblePicks and the landing page now share one constant, FREE_BOARD_PICKS = 5: a free account sees the day's top five band-ranked picks in full, Kings Corner on the landing page shows the same five, and the rest of the board stays locked behind Premium or lifetime exactly as before. Copy follows everywhere: the board upsell, the landing meta descriptions, the Kings Corner subtitle, and the plan notes all say five. The Ask SAM chat allowance is a separate counter and is unchanged. Also in this pass: the sitemap gains /nhl and /ncaab, two live league pages that were missing from it. Covered by tests/board.test.js and tests/landing-root.test.js. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-13 1:39 PM ET',
-    title: 'ONE ANSWER, DRAWN ONCE',
-    notes: `Drew's report (2026-12-13): he sent "Hello" once and the page drew the same reply twice — reasoning header, answer, everything. Verified in the live store first: exactly one background job ran and exactly one turn was saved, so the doubling was in the page, not the pipeline. Every path that draws a finished job (the watcher poll, the reopen sweep, the notification-tap fallback) passes through the one renderBgJob function, but each path kept its own claim flags, and when the flags disagreed two paths drew the same answer — the same failure family as the 2026-11-10 duplicates, one layer down. The claim now lives in renderBgJob itself: a job id renders at most once per page, claimed synchronously before the first await and stamped as a hidden DOM marker so the claim survives a flag-map reset. Nothing else changed — same jobs, same saves, same replies. Covered by tests/bg-poll.test.js (new cases 5-6: a second render path for the same job draws nothing, including after the flag maps are wiped). Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-13 10:51 AM ET',
-    title: 'GEMINI HYDROGEN BACKUP — SAME RUNDOWN, SECOND DOOR',
-    notes: `Drew's order (2026-12-13): wire the Gemini backup back up. If every Meta key fails — the case Drew named is the Meta API stopping for payment — the request no longer errors out: the same rundown runs on Gemini Hydrogen (gemini-4-hydrogen) through Google's OpenAI-compatible chat completions endpoint, using the GEMINI_API_KEY / GEMINI_API_KEY_BACKUP worker secrets that stayed bound after the single-model cleanup. Same system prompt, same TOOLS_OPENAI, same tool loop — callMeta now takes its request function as a parameter and Meta stays the default — same sim, same logging into the same book under the same version stamp. The response reports failedOver: true when the backup answered. Meta stays the only primary model and the only Airtable provider target; the backup is a failover door only, never a picker option, and it changes nothing on a healthy Meta day. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-10 10:11 PM ET',
-    title: 'THE WINDOW GETS BIGGER — DISSENT AT 40% AND 15 POINTS',
-    notes: `Drew's order: the anchor stays, and the small window the pick has to fit gets bigger. The dissent bars move from a 45% implied floor and a 10-point claimed-edge cap (where they ran since 2026-10-13) to a 40% implied floor and a 15-point cap — in the system prompt's anchor rule and in the logging gate alike, so the model is told the same window the gate enforces. More of the model's own calls now stand: a dissent priced at 40 to 44% implied, or claiming an edge of 11 to 15 points, is kept instead of flipped to the favorite. The measured leaks stay outside: under 40% implied (27% historically) still flips, and a claimed edge past 15 (32% historically) still flips. Unchanged: the flip itself (favorite's implied number, floored at 51, anchor note on the record), the market of record (any matched Polymarket price, sportsbook fallback), the shadow guard, calibration with 0.40 shrinkage, and grading. Tests updated to pin the new bars; full suite passing. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-10 10:05 PM ET',
-    title: 'ROLLBACK — THE ANCHOR STANDS AS IT WAS',
-    notes: `Drew's order, minutes after the build below: roll it back. The anchor removal is reversed in full. The system prompt carries the MARKET ANCHOR rule again exactly as before (favorite by default, dissent only at 45% implied or better with the sim's claimed edge at 10 points or less), the logging gate again flips an out-of-zone pick to the favorite with the favorite's implied number floored at 51 and the anchor note on the record, and the About page sentence is back to the version from the 9:28 PM entry (a market check can change which side gets published). The 9:50 PM entry stays in this log as the record of what was built and rolled back the same night. Tests restored with the code; full suite passing. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-10 9:50 PM ET',
-    title: 'THE SMALL WINDOW IS GONE — THE MODEL PLAYS THE GAME',
-    notes: `On Drew's order. The market anchor's small window is removed, both halves. (1) The system prompt rule that made the market favorite the default pick — the other side allowed only at 45% implied or better with the sim's claimed edge at 10 points or less — is replaced by THE GAME: the market price in front of the model is information, not an order; the market is right roughly 63 to 65% of the time; on every game the model itself decides whether the market is right or the simulation and the data say it has the game wrong, and its pick stands exactly as it makes it. (2) The logging layer no longer flips anything: the gate that moved an out-of-zone pick to the favorite, set its number to the favorite's implied price, and stamped the anchor note is gone, so the winner and the number on the record are the model's own. The About page sentence added earlier tonight is corrected with it: a market check no longer changes which side gets published — the price is one of the inputs in front of the model when it makes the call, and the pick it publishes is its own. Unchanged: the simulation (still no market price while it picks), the pre-decision MARKET block (the price still goes in front of the model as information), both market snapshots still stored on every record for measurement, the shadow guard (still judges every pick in shadow and changes nothing), band calibration with 0.40 shrinkage, the league-bias learner, and grading. Records from the anchor era keep their anchor notes and classify as before. Tests updated to pin the window's absence; full suite passing. Model stays 1.7.2.`
-  },
-  {
-    version: "1.7.2",
-    date: '2026-12-10 9:37 PM ET',
-    title: 'WORKFLOW PAGE CLOSING LINE REMOVED',
-    notes: `The closing line of the admin workflow page — "Nothing here ever looks at a spread or a betting line..." — is removed. It overstated the pipeline the same way the About page did before tonight's fix: the simulation never looks at a line, but a market check before publishing can change which side gets published. Nothing else on the page changed. Model stays 1.7.2.`,
+    notes: `Drew's order (2026-12-31), after 10 of the day's 75 logged picks had to be deleted because their writeups were built around players who were not playing (bowl opt-outs the roster feed never carried, UConn's Demary Jr. and Solo Ball, Marquette's Nigel James Jr., Louisiana's Cooper and Harris, and more — every one caught after logging by the Freedom/Justice/Liberty scans, none caught at creation). The matchup research search is now focused on key players and runs BEFORE the Monte Carlo loop. In runMatchupSimulation, right after the roster gate passes and before runMatchupSimulationCore is called, the wrapper identifies each team's key player from the gated rosters — getKeyPlayerFactor (the usage QB in football, the top scorer in basketball, the usage goalie in hockey), the probable starting pitchers in MLB, the top scorers in soccer — and searches the live ESPN league news feed for current stories naming those players (new fetchKeyPlayerResearch / selectKeyPlayerStories, sharing the research bundle's cached feed fetch, now fetchEspnLeagueNewsArticles). If a story naming the key player carries an explicit out signal in the same headline or sentence (ruled out, will not play, opted out, out indefinitely, season-ending, injured reserve, surgery), the player is priced OUT of the game — never a decline (Drew's correction the same day: "We dont want it declined we want it priced out without that player... If the key player is out who is filling in? Then run the monte carlo once it knows who is actually playing"). His name travels into the core as keyPlayerOutNames and fetchTeamRosterRaw marks him Out on his roster entry (new applyNewsOutMarks) before the pool is built, so dropUnavailablePlayers removes him and the same usage selection that picked him identifies the fill-in, whose factor the Monte Carlo prices instead; the bundled rosters the writer sees exclude him the same way. League specials: a news-out probable MLB starter is priced as unlisted (bullpen/staff carries his side, pairing flagged uncertain); a news-out probable NHL starter falls back to the usage leader among the available goalies; a news-out soccer top scorer carries no star factor (the scorer feed names no replacement). Softer signals (questionable, doubtful, game-time decision) change nothing in the pool — those stories ride into the writer's context as a KEY PLAYER NEWS block ahead of the top stories and rosters, with the instruction not to build the writeup around a player reported out and not to feature a questionable key player as his team's engine. Fail-open throughout: no feed, no story, or any error and the simulation proceeds exactly as before — the morning scans (Freedom 6:40, Justice 6:55, Liberty 7:00) remain the second net, and this check only sees stories the ESPN league feed carries. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule (Out/IR dropped, Questionable/Day-To-Day stay). Covered by tests/key-player-news-search.test.js. Model stays 1.7.2.`,
   },
   {
     version: "1.7.2",
@@ -3758,6 +3464,22 @@ function isPlayerOutStatus(athlete) {
   const inj = athlete && Array.isArray(athlete.injuries) ? athlete.injuries[0] : null;
   return !!(inj && /^\s*out\s*$/i.test(inj.status || ""));
 }
+function applyNewsOutMarks(players, names) {
+  // KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): a player the
+  // current news reports out, while ESPN's injury data still lists him
+  // available, is marked Out on his roster entry before the pool is
+  // built — so dropUnavailablePlayers removes him and every consumer
+  // (key-player selection, skill factors, bundled rosters, writeups)
+  // prices the game with the next man up, the player actually playing.
+  if (!Array.isArray(players) || !Array.isArray(names) || !names.length) return players;
+  const wanted = new Set(names.map((n) => String(n || "").trim().toLowerCase()).filter(Boolean));
+  if (!wanted.size) return players;
+  for (const p of players) {
+    const nm = String((p && (p.fullName || p.displayName)) || "").trim().toLowerCase();
+    if (nm && wanted.has(nm)) p.injuries = [{ status: "Out" }];
+  }
+  return players;
+}
 function dropUnavailablePlayers(players) {
   // AVAILABILITY POOL (2026-11-27, Drew's order): a player who is not
   // playing is not in the pool — for any league. Runs AFTER
@@ -4347,7 +4069,7 @@ __name22222222(getRestDaysForSides, "getRestDaysForSides");
 __name222222222(getRestDaysForSides, "getRestDaysForSides");
 __name2222222222(getRestDaysForSides, "getRestDaysForSides");
 __name22222222222(getRestDaysForSides, "getRestDaysForSides");
-async function fetchTeamRosterRaw(league, team, env = null) {
+async function fetchTeamRosterRaw(league, team, env = null, newsOutNames = null) {
   try {
     const key = normalizeLeague(league);
     const path = ESPN_LEAGUE_PATHS[key];
@@ -4396,7 +4118,7 @@ async function fetchTeamRosterRaw(league, team, env = null) {
     } catch (err) {
       console.error(`Roster injury attach failed for "${team}" (${league}):`, err.message);
     }
-    return { team: matched, players: dropUnavailablePlayers(pool), sportPath: path };
+    return { team: matched, players: dropUnavailablePlayers(applyNewsOutMarks(pool, newsOutNames)), sportPath: path };
   } catch (err) {
     console.error(`fetchTeamRosterRaw failed for "${team}" (${league}):`, err.message);
     return null;
@@ -4414,10 +4136,10 @@ __name22222222(fetchTeamRosterRaw, "fetchTeamRosterRaw");
 __name222222222(fetchTeamRosterRaw, "fetchTeamRosterRaw");
 __name2222222222(fetchTeamRosterRaw, "fetchTeamRosterRaw");
 __name22222222222(fetchTeamRosterRaw, "fetchTeamRosterRaw");
-async function getTeamRoster({ league, team } = {}, env = null) {
+async function getTeamRoster({ league, team, newsOutNames } = {}, env = null) {
   try {
     if (!team) return "A team name is required to look up a roster.";
-    const data = await fetchTeamRosterRaw(league, team, env);
+    const data = await fetchTeamRosterRaw(league, team, env, newsOutNames);
     if (!data) return `No team matched "${team}" in ${league} on ESPN's current teams list (or no live roster source configured for this league).`;
     const lines = data.players.map((p) => {
       const pos = p.position?.abbreviation || p._group || "";
@@ -10803,7 +10525,7 @@ __name22222222(runFieldSimulation, "runFieldSimulation");
 __name222222222(runFieldSimulation, "runFieldSimulation");
 __name2222222222(runFieldSimulation, "runFieldSimulation");
 __name22222222222(runFieldSimulation, "runFieldSimulation");
-async function runMatchupSimulationCore({ league, teamA, teamB, powerA, powerB, eventDate } = {}, env = {}) {
+async function runMatchupSimulationCore({ league, teamA, teamB, powerA, powerB, eventDate, keyPlayerOutNames } = {}, env = {}) {
   const key = normalizeLeague(league);
   if (key === "UFC") {
     const [realRatings, fightRounds] = await Promise.all([
@@ -11217,6 +10939,15 @@ Recent form vs season baseline factored into expected scoring (capped, modest nu
   if (key === "MLB") {
     try {
       const pitchers = await getMLBProbablePitchers(teamA, teamB, eventDate, env);
+      // KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): a probable
+      // starter the current news reports out is priced as unlisted —
+      // his side is priced without him (bullpen/staff carries it) and
+      // the pairing is flagged uncertain, like any unverified starter.
+      if (pitchers && Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.length) {
+        const outSet = new Set(keyPlayerOutNames.map((n) => String(n || "").trim().toLowerCase()));
+        if (pitchers.pitcherA && outSet.has(String(pitchers.pitcherA.name || "").trim().toLowerCase())) { pitchers.pitcherA = null; pitchers.uncertainPitcher = true; }
+        if (pitchers.pitcherB && outSet.has(String(pitchers.pitcherB.name || "").trim().toLowerCase())) { pitchers.pitcherB = null; pitchers.uncertainPitcher = true; }
+      }
       const bullA = await fetchMlbBullpenEra(teamA, env);
       const bullB = await fetchMlbBullpenEra(teamB, env);
       if (pitchers || bullA || bullB) {
@@ -11260,8 +10991,8 @@ MLB pitching inputs (${hoursBit}; ${lockBit}): ${teamA} \u2014 ${describeP(pitch
     // positional order. Each is a "self" factor on its own team's expected
     // scoring (their bats), independent of the pitching lookup above.
     try {
-      const rosterA = await fetchTeamRosterRaw(league, teamA, env);
-      const rosterB = await fetchTeamRosterRaw(league, teamB, env);
+      const rosterA = await fetchTeamRosterRaw(league, teamA, env, keyPlayerOutNames);
+      const rosterB = await fetchTeamRosterRaw(league, teamB, env, keyPlayerOutNames);
       const infA = rosterA ? await getMlbInfielderFactors(rosterA, env) : null;
       const infB = rosterB ? await getMlbInfielderFactors(rosterB, env) : null;
       const describeInf = (s) => s ? `${s.name} (${s.statLabel}: ${s.value}, sim x${s.factor.toFixed(3)})` : "no data";
@@ -11285,11 +11016,20 @@ Infielder bats in the sim (tier 4, Drew's order SS > 1B > 2B/3B): ${teamA} SS ${
     // probable goalie, falls back to the usage-leader path WITH a trace note
     // instead of silently modeling the wrong goalie.
     try {
-      const rosterA = await fetchTeamRosterRaw(league, teamA, env);
-      const rosterB = await fetchTeamRosterRaw(league, teamB, env);
+      const rosterA = await fetchTeamRosterRaw(league, teamA, env, keyPlayerOutNames);
+      const rosterB = await fetchTeamRosterRaw(league, teamB, env, keyPlayerOutNames);
       const goalies = await getNHLProbableGoalies(teamA, teamB, eventDate, env);
       const resolveGoalieKey = async (goalie, rosterData) => {
         const confirmed = goalie ? await getNHLConfirmedGoalieFactor(env, goalie) : null;
+        if (confirmed && Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.some((n) => String(n || "").trim().toLowerCase() === String(confirmed.name || "").trim().toLowerCase())) {
+          // KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): the
+          // probable starter is reported out in current news — price
+          // the fill-in (the usage leader among the available goalies,
+          // off the news-marked roster) instead of him.
+          const fillIn = rosterData ? await getKeyPlayerFactor(league, rosterData, env) : null;
+          if (fillIn && !fillIn.out) { fillIn.source = "usage-leader"; return fillIn; }
+          return { name: confirmed.name, statLabel: confirmed.statLabel, value: confirmed.value, factor: 1, direction: "opponent", out: true, source: "probable" };
+        }
         if (confirmed) {
           const rosterPlayer = (rosterData?.players || []).find((p) => String(p.id) === String(goalie.id));
           if (rosterPlayer && isPlayerOut(rosterPlayer)) {
@@ -11329,8 +11069,8 @@ Goalie factored directly into this simulation (the key player in hockey): ${desc
     }
   } else if (KEY_PLAYER_SPORT_PATH[key]) {
     try {
-      const rosterA = await fetchTeamRosterRaw(league, teamA, env);
-      const rosterB = await fetchTeamRosterRaw(league, teamB, env);
+      const rosterA = await fetchTeamRosterRaw(league, teamA, env, keyPlayerOutNames);
+      const rosterB = await fetchTeamRosterRaw(league, teamB, env, keyPlayerOutNames);
       const keyA = rosterA ? await getKeyPlayerFactor(league, rosterA, env) : null;
       const keyB = rosterB ? await getKeyPlayerFactor(league, rosterB, env) : null;
       const describeKey = /* @__PURE__ */ __name22222222222((k, teamName) => {
@@ -11379,14 +11119,23 @@ Kicker in the sim (special-teams input to the weighted composite): ${teamA} K ${
     // goals/game now adjusts its own expected goals, analogous to NBA PPG.
     try {
       const stars = await getSoccerStarFactors(env, teamA, teamB);
-      const starA = stars?.starA || null;
-      const starB = stars?.starB || null;
+      let starA = stars?.starA || null;
+      let starB = stars?.starB || null;
+      // KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): a top scorer
+      // the current news reports out carries no star factor — the game
+      // is priced without him (the scorer feed names no replacement).
+      if (Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.length) {
+        const outSet = new Set(keyPlayerOutNames.map((n) => String(n || "").trim().toLowerCase()));
+        if (starA && outSet.has(String(starA.name || "").trim().toLowerCase())) starA = { name: starA.name, out: true };
+        if (starB && outSet.has(String(starB.name || "").trim().toLowerCase())) starB = { name: starB.name, out: true };
+      }
       const describeStar = (k, teamName) => {
         if (!k) return `${teamName}: no usable top-scorer data found`;
+        if (k.out) return `${teamName}: ${k.name} reported out in current news — not factored in`;
         return `${teamName}: ${k.name} (${k.goals} goals in ${k.playedMatches} matches, ${k.value} goals/game)`;
       };
-      if (starA) contextA.pitcherFactor = starA.factor;
-      if (starB) contextB.pitcherFactor = starB.factor;
+      if (starA && !starA.out) contextA.pitcherFactor = starA.factor;
+      if (starB && !starB.out) contextB.pitcherFactor = starB.factor;
       if (starA || starB) {
         keyPlayerLine = `
 Star power factored directly into this simulation (top scorer goals/game vs league average, via football-data.org): ${describeStar(starA, teamA)}; ${describeStar(starB, teamB)}.`;
@@ -12277,11 +12026,15 @@ async function fetchMatchupResearch(league, teamA, teamB, env = {}) {
 // This check searches the same live league news feed for stories naming
 // each team's key player. A story that names the player AND carries an
 // explicit out signal in the same headline or sentence marks him
-// news-out; runMatchupSimulation declines the matchup before any trial
-// runs. Softer signals (questionable, doubtful, game-time decision)
-// never decline — those stories ride into the writer's context as a
-// KEY PLAYER NEWS block instead. Fail-open: no feed, no story, or any
-// error returns empty and the simulation proceeds exactly as before.
+// news-out; runMatchupSimulation then has him marked out of the player
+// pool (applyNewsOutMarks inside fetchTeamRosterRaw), the fill-in is
+// identified by the same usage selection that picked him, and the
+// Monte Carlo runs on the players who are actually playing — the
+// matchup is never declined over an availability story. Softer signals
+// (questionable, doubtful, game-time decision) change nothing in the
+// pool — those stories ride into the writer's context as a KEY PLAYER
+// NEWS block instead. Fail-open: no feed, no story, or any error
+// returns empty and the simulation proceeds exactly as before.
 const KEY_PLAYER_OUT_PATTERNS = [
   /\bruled out\b/i,
   /\bwill not play\b/i,
@@ -12345,7 +12098,7 @@ function selectKeyPlayerStories(articles, names, perPlayerLimit = 2) {
 function formatKeyPlayerStories(stories) {
   if (!stories || !stories.length) return "";
   const lines = stories.map((s) => `- ${s.name}: ${s.headline}${s.desc ? ` — ${s.desc}` : ""}`);
-  return `KEY PLAYER NEWS (current coverage on the key players this simulation prices through, searched live BEFORE the simulation ran):\n${lines.join("\n")}\nIf any story above reports one of these players questionable, doubtful, or a game-time decision, do not build the writeup around him as the engine of his team — feature the next man up from the roster instead. A story reporting a key player OUT never reaches this block: the matchup is declined before the simulation runs.`;
+  return `KEY PLAYER NEWS (current coverage on the key players this simulation prices through, searched live BEFORE the simulation ran):\n${lines.join("\n")}\nIf any story above reports one of these players OUT, he was removed from the simulation's player pool before the Monte Carlo ran and the game was priced with the next man up in his place — the factored key player in the simulation output is the player who is actually playing. Do not name the out player in the writeup. If a story reports one of these players questionable, doubtful, or a game-time decision, do not build the writeup around him as the engine of his team — feature the next man up from the roster instead.`;
 }
 async function fetchKeyPlayerResearch(league, names, env = {}) {
   try {
@@ -12395,9 +12148,12 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
   // gate, BEFORE the Monte Carlo loop inside runMatchupSimulationCore.
   // Identify each team's key player from the gated rosters and search
   // current news for him (fetchKeyPlayerResearch). A hard-out signal
-  // declines the matchup outright: no pick is better than a pick priced
-  // through a player the news says is not playing. Fail-open: any error
-  // or silence from the feed and the simulation proceeds as before.
+  // does NOT decline the matchup: the player is marked out of the pool
+  // (args.keyPlayerOutNames, applied inside fetchTeamRosterRaw), the
+  // fill-in is identified by the same usage selection that picked him,
+  // and the Monte Carlo runs once it is pricing the players who are
+  // actually playing. Fail-open: any error or silence from the feed and
+  // the simulation proceeds as before.
   if (gateA && gateB) {
     try {
       const keyNames = [];
@@ -12421,14 +12177,7 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
       if (keyNames.length) {
         const kp = await fetchKeyPlayerResearch(args.league, keyNames.map((k) => k.name), env);
         keyPlayerNewsText = kp.text;
-        if (kp.outNames.length) {
-          const named = kp.outNames.map((n) => {
-            const hit = kp.stories.find((s) => s.name === n && s.out);
-            const owner = keyNames.find((k) => k.name === n);
-            return `${n}${owner ? ` (${owner.team})` : ""}${hit ? ` — "${hit.headline}"` : ""}`;
-          }).join("; ");
-          return `CANNOT_VERIFY: Current coverage reports a key player in this matchup is out — ${named} — but the roster data still lists him as available, so the simulation did not run: SAM does not price a game through a key player the current news says is not playing. Do NOT produce a [PICK] tag. Tell the user plainly that you're unable to process this matchup right now because a key player is reported out in current coverage while the roster feed has not caught up.`;
-        }
+        if (kp.outNames.length) args.keyPlayerOutNames = kp.outNames;
       }
     } catch (err) {
       console.error("Key-player news check failed:", err.message);
@@ -12442,8 +12191,8 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
     try {
       const [research, rosterA, rosterB] = await Promise.all([
         fetchMatchupResearch(args.league, args.teamA, args.teamB, env),
-        getTeamRoster({ league: args.league, team: args.teamA }, env),
-        getTeamRoster({ league: args.league, team: args.teamB }, env)
+        getTeamRoster({ league: args.league, team: args.teamA, newsOutNames: args.keyPlayerOutNames }, env),
+        getTeamRoster({ league: args.league, team: args.teamB, newsOutNames: args.keyPlayerOutNames }, env)
       ]);
       return `${keyPlayerNewsText ? `${keyPlayerNewsText}\n\n` : ""}${research ? `${research}\n\n` : ""}CURRENT ROSTERS (fetched automatically \u2014 only name players listed here):
 ${rosterA}

@@ -2,11 +2,14 @@
 // search is focused on the key players the simulation prices through and
 // runs BEFORE the Monte Carlo loop. A current-news story that names a key
 // player and carries an explicit out signal in the same headline or
-// sentence marks him news-out, and runMatchupSimulation declines the
-// matchup (CANNOT_VERIFY) before runMatchupSimulationCore ever runs.
-// Softer signals (questionable / doubtful / game-time decision) never
-// mark a player out — those stories ride into the writer's context as a
-// KEY PLAYER NEWS block. Fail-open: no story, no decline.
+// sentence marks him news-out. The matchup is NEVER declined over it
+// (Drew's correction): the player is marked out of the pool inside
+// fetchTeamRosterRaw (applyNewsOutMarks), the same usage selection that
+// picked him identifies the fill-in, and the Monte Carlo runs on the
+// players actually playing. Softer signals (questionable / doubtful /
+// game-time decision) never mark a player out — those stories ride into
+// the writer's context as a KEY PLAYER NEWS block. Fail-open: no story,
+// no mark, simulation proceeds exactly as before.
 const fs = require('fs');
 const src = fs.readFileSync(__dirname + '/../src/index.js', 'utf8');
 let passed = 0, failed = 0;
@@ -27,6 +30,7 @@ const constDecls = [
 const keyPlayerOutSignal = eval(constDecls + '\n(' + extractFn('keyPlayerOutSignal') + ')');
 const selectKeyPlayerStories = eval('(function(){\n' + constDecls + '\n' + extractFn('keyPlayerOutSignal') + '\n' + extractFn('selectKeyPlayerStories') + '\nreturn selectKeyPlayerStories;\n})()');
 const formatKeyPlayerStories = eval('(' + extractFn('formatKeyPlayerStories') + ')');
+const poolKit = eval('(function(){\n' + extractFn('isRosterIrDesignated') + '\n' + extractFn('isPlayerOutStatus') + '\n' + extractFn('applyNewsOutMarks') + '\n' + extractFn('dropUnavailablePlayers') + '\nreturn { applyNewsOutMarks, dropUnavailablePlayers };\n})()');
 
 const art = (headline, description, published) => ({ headline, description, published, categories: [] });
 
@@ -96,6 +100,26 @@ const block = formatKeyPlayerStories([{ name: 'Kevin Jennings', headline: 'Jenni
 check('block carries the KEY PLAYER NEWS header', block.includes('KEY PLAYER NEWS'));
 check('block names the player and headline', block.includes('Kevin Jennings') && block.includes('Jennings questionable'));
 check('block carries the questionable instruction', block.includes('do not build the writeup around him'));
+check('block says the game was priced with the next man up', block.includes('priced with the next man up'));
+check('block never mentions declining', !/declin/i.test(block));
+
+// --- applyNewsOutMarks + the pool: priced without him, fill-in remains ---
+const mkPlayer = (name, injuries) => ({ fullName: name, displayName: name, injuries: injuries || [] });
+let pool = [mkPlayer('Silas Demary Jr.'), mkPlayer('Junior County'), mkPlayer('Braylon Mullins')];
+let marked = poolKit.applyNewsOutMarks(pool.map((p) => ({ ...p })), ['Silas Demary Jr.']);
+check('news-out player is marked Out on his roster entry', marked[0].injuries[0].status === 'Out');
+check('teammates are untouched by the mark', marked[1].injuries.length === 0 && marked[2].injuries.length === 0);
+let priced = poolKit.dropUnavailablePlayers(marked);
+check('pool drops the news-out player — the game is priced without him', priced.length === 2 && priced.every((p) => p.fullName !== 'Silas Demary Jr.'));
+check('the fill-in stays in the pool to be priced', priced.some((p) => p.fullName === 'Junior County'));
+let casePool = poolKit.applyNewsOutMarks([mkPlayer('Silas Demary Jr.')], ['silas demary jr.']);
+check('marking is case-insensitive', casePool[0].injuries[0].status === 'Out');
+let noop = poolKit.applyNewsOutMarks([mkPlayer('Silas Demary Jr.')], []);
+check('no names, no marks', noop[0].injuries.length === 0);
+let nullNoop = poolKit.applyNewsOutMarks([mkPlayer('Silas Demary Jr.')], null);
+check('null names, no marks', nullNoop[0].injuries.length === 0);
+let otherTeam = poolKit.applyNewsOutMarks([mkPlayer('Silas Demary Jr.')], ['Kevin Jennings']);
+check('a name from another matchup does not mark him', otherTeam[0].injuries.length === 0);
 
 // --- Wiring: the check runs in runMatchupSimulation BEFORE the core ---
 const wrapperStart = src.indexOf('async function runMatchupSimulation(');
@@ -103,11 +127,16 @@ const coreCall = src.indexOf('runMatchupSimulationCore(args, env)', wrapperStart
 const checkCall = src.indexOf('fetchKeyPlayerResearch(args.league', wrapperStart);
 check('wrapper calls fetchKeyPlayerResearch', checkCall !== -1);
 check('key-player check runs before runMatchupSimulationCore (before the Monte Carlo loop)', checkCall !== -1 && coreCall !== -1 && checkCall < coreCall);
-check('wrapper declines with CANNOT_VERIFY on a news-out key player', src.slice(wrapperStart, coreCall).includes('CANNOT_VERIFY: Current coverage reports a key player in this matchup is out'));
+check('wrapper hands the out names to the core — no decline anywhere', src.slice(wrapperStart, coreCall).includes('args.keyPlayerOutNames = kp.outNames') && !src.includes('CANNOT_VERIFY: Current coverage reports a key player'));
 check('key-player news block is prepended to the writer context', src.includes('${keyPlayerNewsText ? `${keyPlayerNewsText}'));
 check('MLB key players come from probable pitchers', src.slice(wrapperStart, coreCall).includes('getMLBProbablePitchers(args.teamA, args.teamB, args.eventDate, env)'));
 check('soccer key players come from top scorers', src.slice(wrapperStart, coreCall).includes('getSoccerStarFactors(env, args.teamA, args.teamB)'));
 check('roster-gate rosters feed the key-player selection', src.slice(wrapperStart, coreCall).includes('getKeyPlayerFactor(args.league, gateA, env)'));
+check('core prices the marked pool at all three branch roster fetches', (src.match(/fetchTeamRosterRaw\(league, teamA, env, keyPlayerOutNames\)/g) || []).length === 3);
+check('fetchTeamRosterRaw marks before it drops', src.includes('dropUnavailablePlayers(applyNewsOutMarks(pool, newsOutNames))'));
+check('writer rosters exclude the out player too', src.includes('getTeamRoster({ league: args.league, team: args.teamA, newsOutNames: args.keyPlayerOutNames }, env)'));
+check('news-out probable MLB starter is priced as unlisted', src.includes('pitchers.pitcherA = null; pitchers.uncertainPitcher = true'));
+check('news-out probable NHL starter falls back to the fill-in', src.includes('price\n          // the fill-in') || src.includes('the fill-in (the usage leader among the available goalies'));
 
 console.log(`key-player-news-search: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
