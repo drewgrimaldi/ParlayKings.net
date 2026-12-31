@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-31 5:15 PM ET',
+    title: 'REPLACEMENT DETERMINATION — SEARCHED, RESEARCHED, PRICED IN',
+    notes: `Drew's order (2026-12-31, ~4:44 PM ET): "If the key player is OUT then the replacement needs to be searched and researched and then priced into the monte carlo simulations" — and the day's standard, after the Zion Williamson pick had to be deleted in the afternoon (writeup priced him as the Pelicans' engine hours after he was ruled out): the corrupted games cannot happen again. The key-player news search shipped earlier today priced the out player OUT of the pool and let the usage selection surface a fill-in, but nobody ever determined who the replacement actually was, researched him, or recorded the swap. Now the replacement is determined explicitly, per league, before the Monte Carlo runs. SEARCHED: the wrapper (runMatchupSimulation) also mines the same out stories for a named fill-in (new extractReplacementName — "starts in his place", "will start", "gets the nod", "takes over") and verifies the name against the team's real gated roster before the core may use it (new args.keyPlayerOutByTeam and args.keyPlayerReplacements); an unverified name is dropped, never priced. RESEARCHED AND PRICED IN: in the core, each team whose key player is out gets its replacement priced in his place — the coverage-named replacement first, factored on his own current-season numbers through the identical key-player math (new getSpecificKeyPlayerFactor); the usage leader at the role in the available pool second; the swap is recorded and printed in the sim output (new formatReplacementLine) so the writer features the man actually playing. NHL: the probable/confirmed goalie is now priced only when he is actually available — news-out, dropped by the availability pool (Out/IR), or marked out on his pool entry all route to the usage-leader fill-in with the swap recorded (the old code priced the confirmed goalie whenever his roster entry could not be found in the pool, and priced NO goalie when his entry read out); no fill-in determinable declines the matchup. MLB: a news-out probable starter gets a determined rotation replacement (new getMlbRotationReplacement — the available arm with the most starts and a usable starter ERA line, researched on his own numbers), priced at half starter weight; no qualifying arm keeps the honest unlisted/uncertain treatment. Soccer: the scorer resolution now keeps each club's ranked top-3 scorer list, and an out top scorer (news or availability pool) is replaced by the next available scorer on his own club, priced on his own goals/game. DECLINE RULE: when no replacement can be determined for a factored role (football QB, basketball scoring slot, NHL goalie), the matchup returns CANNOT_VERIFY before any trial runs — pricing a game on the wrong player is the corruption this layer ends; Drew noted the same-day declines this replaces were the honest outcome when a lineup could not be verified. fetchTeamRosterRaw now also returns removedPlayers (who the pool dropped in that call). Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule (Out/IR dropped, Questionable/Day-To-Day stay). Covered by tests/replacement-determination.test.js (27 checks) and updated pins in tests/key-player-news-search.test.js (49 checks); full suite 86 of 87 files green — the one failure is the pre-existing tests/single-model.test.js stale Gemini-shape pins, unchanged. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-31 1:50 PM ET',
     title: 'KEY-PLAYER NEWS SEARCH — BEFORE THE MONTE CARLO',
     notes: `Drew's order (2026-12-31), after 10 of the day's 75 logged picks had to be deleted because their writeups were built around players who were not playing (bowl opt-outs the roster feed never carried, UConn's Demary Jr. and Solo Ball, Marquette's Nigel James Jr., Louisiana's Cooper and Harris, and more — every one caught after logging by the Freedom/Justice/Liberty scans, none caught at creation). The matchup research search is now focused on key players and runs BEFORE the Monte Carlo loop. In runMatchupSimulation, right after the roster gate passes and before runMatchupSimulationCore is called, the wrapper identifies each team's key player from the gated rosters — getKeyPlayerFactor (the usage QB in football, the top scorer in basketball, the usage goalie in hockey), the probable starting pitchers in MLB, the top scorers in soccer — and searches the live ESPN league news feed for current stories naming those players (new fetchKeyPlayerResearch / selectKeyPlayerStories, sharing the research bundle's cached feed fetch, now fetchEspnLeagueNewsArticles). If a story naming the key player carries an explicit out signal in the same headline or sentence (ruled out, will not play, opted out, out indefinitely, season-ending, injured reserve, surgery), the player is priced OUT of the game — never a decline (Drew's correction the same day: "We dont want it declined we want it priced out without that player... If the key player is out who is filling in? Then run the monte carlo once it knows who is actually playing"). His name travels into the core as keyPlayerOutNames and fetchTeamRosterRaw marks him Out on his roster entry (new applyNewsOutMarks) before the pool is built, so dropUnavailablePlayers removes him and the same usage selection that picked him identifies the fill-in, whose factor the Monte Carlo prices instead; the bundled rosters the writer sees exclude him the same way. League specials: a news-out probable MLB starter is priced as unlisted (bullpen/staff carries his side, pairing flagged uncertain); a news-out probable NHL starter falls back to the usage leader among the available goalies; a news-out soccer top scorer carries no star factor (the scorer feed names no replacement). Softer signals (questionable, doubtful, game-time decision) change nothing in the pool — those stories ride into the writer's context as a KEY PLAYER NEWS block ahead of the top stories and rosters, with the instruction not to build the writeup around a player reported out and not to feature a questionable key player as his team's engine. Fail-open throughout: no feed, no story, or any error and the simulation proceeds exactly as before — the morning scans (Freedom 6:40, Justice 6:55, Liberty 7:00) remain the second net, and this check only sees stories the ESPN league feed carries. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule (Out/IR dropped, Questionable/Day-To-Day stay). Covered by tests/key-player-news-search.test.js. Model stays 1.7.2.`,
@@ -3325,6 +3331,38 @@ __name22222222(enrichMlbPitcherSeason, "enrichMlbPitcherSeason");
 __name222222222(enrichMlbPitcherSeason, "enrichMlbPitcherSeason");
 __name2222222222(enrichMlbPitcherSeason, "enrichMlbPitcherSeason");
 __name22222222222(enrichMlbPitcherSeason, "enrichMlbPitcherSeason");
+async function getMlbRotationReplacement(team, env = null, newsOutNames = null) {
+  // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): when the
+  // listed probable starter is out, determine who actually fills the
+  // rotation spot from the team's real roster — the available pitcher
+  // with the most starts and a usable starter ERA line, researched on
+  // his own current-season numbers. Returns null when no arm
+  // qualifies; the caller keeps the honest unlisted / uncertain
+  // treatment rather than inventing a starter.
+  try {
+    const roster = await fetchTeamRosterRaw("MLB", team, env, newsOutNames);
+    if (!roster || !Array.isArray(roster.players)) return null;
+    const arms = roster.players.filter((p) => (p.position && p.position.abbreviation === "P") || /pitch/i.test(p._group || ""));
+    const cands = [];
+    for (const p of arms.slice(0, 10)) {
+      if (!p.id) continue;
+      const stats = await fetchAthleteOverviewStats("baseball/mlb", String(p.id), ["innings", "gamesStarted", "gamesPlayed", "earnedRuns"], [], env);
+      if (!stats) continue;
+      const ip = parsePitcherInnings(stats.innings);
+      const gs = typeof stats.gamesStarted === "number" ? stats.gamesStarted : 0;
+      const g = typeof stats.gamesPlayed === "number" ? stats.gamesPlayed : 0;
+      const era = typeof stats.earnedRuns === "number" && ip ? stats.earnedRuns * 9 / ip : null;
+      cands.push({ id: p.id, name: p.fullName || p.displayName || "Unlisted", era, ip, gs, g });
+    }
+    const usable = cands.filter((c) => usableStarterEra(c));
+    usable.sort((a, b) => (b.gs - a.gs) || ((b.ip || 0) - (a.ip || 0)));
+    return usable[0] || null;
+  } catch (err) {
+    console.error("getMlbRotationReplacement failed:", err.message);
+    return null;
+  }
+}
+__name(getMlbRotationReplacement, "getMlbRotationReplacement");
 function mlbStarterLockWeight(hoursUntil, started) {
   if (started) return 1;
   if (hoursUntil == null || !isFinite(hoursUntil)) return 0;
@@ -4118,7 +4156,18 @@ async function fetchTeamRosterRaw(league, team, env = null, newsOutNames = null)
     } catch (err) {
       console.error(`Roster injury attach failed for "${team}" (${league}):`, err.message);
     }
-    return { team: matched, players: dropUnavailablePlayers(applyNewsOutMarks(pool, newsOutNames)), sportPath: path };
+    // REPLACEMENT DETERMINATION (2026-12-31): report who the
+    // availability pool dropped in this call (Out / Injured Reserve,
+    // feed or news-marked) so the core can see a factored player who
+    // vanished from the pool instead of silently pricing past him.
+    const markedPool = applyNewsOutMarks(pool, newsOutNames);
+    const available = dropUnavailablePlayers(markedPool);
+    const availableSet = new Set(available);
+    const removedPlayers = markedPool.filter((p) => !availableSet.has(p)).map((p) => ({
+      name: p.fullName || p.displayName || "",
+      pos: (p.position && (p.position.abbreviation || p.position.name)) || ""
+    }));
+    return { team: matched, players: available, sportPath: path, removedPlayers };
   } catch (err) {
     console.error(`fetchTeamRosterRaw failed for "${team}" (${league}):`, err.message);
     return null;
@@ -6746,21 +6795,24 @@ async function getSoccerStarFactors(env, teamA, teamB) {
 // first hit per team in its own competition is its top scorer.
 function resolveSoccerStarsByCompetition(compScorers, qA, qB) {
   const teamHit = (t, q) => matchName(t?.name).includes(q) || matchName(t?.shortName).includes(q) || matchName(t?.tla) === q;
-  let starA = null, starB = null, compA = null, compB = null;
+  let starA = null, starB = null, compA = null, compB = null, listA = null, listB = null;
   for (const { code, scorers } of compScorers) {
     if (starA && starB) break;
     if (!scorers || !scorers.length) continue;
     if (!starA) {
-      const hitA = scorers.find((s) => teamHit(s.team, qA));
-      if (hitA) { starA = soccerScorerToStar(hitA); compA = code; }
+      // REPLACEMENT DETERMINATION (2026-12-31): keep the club's ranked
+      // scorer list (top 3) alongside the star, so when the top scorer
+      // is out the next scorer on the club can be priced in his place.
+      const hitsA = scorers.filter((s) => teamHit(s.team, qA)).map(soccerScorerToStar).filter(Boolean);
+      if (hitsA.length) { starA = hitsA[0]; compA = code; listA = hitsA.slice(0, 3); }
     }
     if (!starB) {
-      const hitB = scorers.find((s) => teamHit(s.team, qB));
-      if (hitB) { starB = soccerScorerToStar(hitB); compB = code; }
+      const hitsB = scorers.filter((s) => teamHit(s.team, qB)).map(soccerScorerToStar).filter(Boolean);
+      if (hitsB.length) { starB = hitsB[0]; compB = code; listB = hitsB.slice(0, 3); }
     }
   }
   if (!starA && !starB) return null;
-  return { starA, starB, competition: compA || compB, competitionA: compA, competitionB: compB };
+  return { starA, starB, competition: compA || compB, competitionA: compA, competitionB: compB, listA, listB };
 }
 __name(getSoccerStarFactors, "getSoccerStarFactors");
 __name2(getSoccerStarFactors, "getSoccerStarFactors");
@@ -10525,7 +10577,7 @@ __name22222222(runFieldSimulation, "runFieldSimulation");
 __name222222222(runFieldSimulation, "runFieldSimulation");
 __name2222222222(runFieldSimulation, "runFieldSimulation");
 __name22222222222(runFieldSimulation, "runFieldSimulation");
-async function runMatchupSimulationCore({ league, teamA, teamB, powerA, powerB, eventDate, keyPlayerOutNames } = {}, env = {}) {
+async function runMatchupSimulationCore({ league, teamA, teamB, powerA, powerB, eventDate, keyPlayerOutNames, keyPlayerOutByTeam, keyPlayerReplacements } = {}, env = {}) {
   const key = normalizeLeague(league);
   if (key === "UFC") {
     const [realRatings, fightRounds] = await Promise.all([
@@ -10936,23 +10988,54 @@ Recent form vs season baseline factored into expected scoring (capped, modest nu
     }
   }
   let keyPlayerLine = "";
+  // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): swaps the
+  // league branches determine (out key player -> priced replacement)
+  // collect here and print with the sim output; a factored role whose
+  // replacement cannot be determined sets replacementDecline and the
+  // matchup declines before the Monte Carlo runs.
+  let replacementRecords = [];
+  let replacementDecline = "";
   if (key === "MLB") {
     try {
       const pitchers = await getMLBProbablePitchers(teamA, teamB, eventDate, env);
       // KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): a probable
-      // starter the current news reports out is priced as unlisted —
-      // his side is priced without him (bullpen/staff carries it) and
-      // the pairing is flagged uncertain, like any unverified starter.
+      // starter the current news reports out is never priced. His side
+      // gets a DETERMINED rotation replacement instead (below); only
+      // when no arm qualifies does the side stay unlisted with the
+      // pairing flagged uncertain, as before.
+      let mlbOutA = null, mlbOutB = null;
       if (pitchers && Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.length) {
         const outSet = new Set(keyPlayerOutNames.map((n) => String(n || "").trim().toLowerCase()));
-        if (pitchers.pitcherA && outSet.has(String(pitchers.pitcherA.name || "").trim().toLowerCase())) { pitchers.pitcherA = null; pitchers.uncertainPitcher = true; }
-        if (pitchers.pitcherB && outSet.has(String(pitchers.pitcherB.name || "").trim().toLowerCase())) { pitchers.pitcherB = null; pitchers.uncertainPitcher = true; }
+        if (pitchers.pitcherA && outSet.has(String(pitchers.pitcherA.name || "").trim().toLowerCase())) { mlbOutA = pitchers.pitcherA.name; pitchers.pitcherA = null; }
+        if (pitchers.pitcherB && outSet.has(String(pitchers.pitcherB.name || "").trim().toLowerCase())) { mlbOutB = pitchers.pitcherB.name; pitchers.pitcherB = null; }
+      }
+      // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): the
+      // rotation replacement is priced at half starter weight — he is
+      // a fill-in, not the listed probable — and the swap is recorded
+      // for the sim output. No qualifying arm: uncertain, unlisted,
+      // nothing fabricated.
+      let mlbReplacementUsed = false;
+      if (pitchers && mlbOutA) {
+        const rep = await getMlbRotationReplacement(teamA, env, keyPlayerOutNames);
+        if (rep) {
+          pitchers.pitcherA = { ...rep, replacementFor: mlbOutA };
+          mlbReplacementUsed = true;
+          replacementRecords.push({ team: teamA, out: mlbOutA, in: rep.name, statLabel: "ERA", value: rep.era != null ? Math.round(rep.era * 100) / 100 : rep.era, basis: "the rotation replacement on the roster (most starts among available arms), priced on his own current-season numbers at half starter weight" });
+        } else pitchers.uncertainPitcher = true;
+      }
+      if (pitchers && mlbOutB) {
+        const rep = await getMlbRotationReplacement(teamB, env, keyPlayerOutNames);
+        if (rep) {
+          pitchers.pitcherB = { ...rep, replacementFor: mlbOutB };
+          mlbReplacementUsed = true;
+          replacementRecords.push({ team: teamB, out: mlbOutB, in: rep.name, statLabel: "ERA", value: rep.era != null ? Math.round(rep.era * 100) / 100 : rep.era, basis: "the rotation replacement on the roster (most starts among available arms), priced on his own current-season numbers at half starter weight" });
+        } else pitchers.uncertainPitcher = true;
       }
       const bullA = await fetchMlbBullpenEra(teamA, env);
       const bullB = await fetchMlbBullpenEra(teamB, env);
       if (pitchers || bullA || bullB) {
         const uncertainPitcher = !!(pitchers && pitchers.uncertainPitcher);
-        const lock = mlbStarterLockWeight(pitchers?.hoursUntil, pitchers?.started) * (uncertainPitcher ? 0.5 : 1);
+        const lock = mlbStarterLockWeight(pitchers?.hoursUntil, pitchers?.started) * ((uncertainPitcher || mlbReplacementUsed) ? 0.5 : 1);
         const useA = !!(pitchers && usableStarterEra(pitchers.pitcherA));
         const useB = !!(pitchers && usableStarterEra(pitchers.pitcherB));
         const starterFA = useA ? pitcherERAToFactor(pitchers.pitcherA.era, pitchers.pitcherA.ip, pitchers.pitcherA.gs) : 1;
@@ -10970,7 +11053,7 @@ Recent form vs season baseline factored into expected scoring (capped, modest nu
             return `${p.name} (${eraBit} \u2014 dummy/reliever profile, ERA not used)`;
           }
           const weight = lockedIn ? "full starter weight" : `${Math.round(lock * 100)}% starter weight`;
-          return `${p.name} (${p.era.toFixed(2)} ERA${ipBit}${gsBit} \u2014 ${weight})`;
+          return `${p.name} (${p.era.toFixed(2)} ERA${ipBit}${gsBit} \u2014 ${weight}${p.replacementFor ? `; rotation replacement for ${p.replacementFor}, who is out` : ""})`;
         }, "describeP");
         const hoursBit = pitchers && pitchers.hoursUntil != null ? `${pitchers.hoursUntil <= 0 ? "first pitch already occurred" : `first pitch in ${pitchers.hoursUntil.toFixed(1)}h`}` : "first-pitch time unknown";
         const lockBit = lock >= 1 ? "listed starters used at full weight" : `listed starters used at ${Math.round(lock * 100)}% weight`;
@@ -11021,19 +11104,26 @@ Infielder bats in the sim (tier 4, Drew's order SS > 1B > 2B/3B): ${teamA} SS ${
       const goalies = await getNHLProbableGoalies(teamA, teamB, eventDate, env);
       const resolveGoalieKey = async (goalie, rosterData) => {
         const confirmed = goalie ? await getNHLConfirmedGoalieFactor(env, goalie) : null;
-        if (confirmed && Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.some((n) => String(n || "").trim().toLowerCase() === String(confirmed.name || "").trim().toLowerCase())) {
-          // KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): the
-          // probable starter is reported out in current news — price
-          // the fill-in (the usage leader among the available goalies,
-          // off the news-marked roster) instead of him.
-          const fillIn = rosterData ? await getKeyPlayerFactor(league, rosterData, env) : null;
-          if (fillIn && !fillIn.out) { fillIn.source = "usage-leader"; return fillIn; }
-          return { name: confirmed.name, statLabel: confirmed.statLabel, value: confirmed.value, factor: 1, direction: "opponent", out: true, source: "probable" };
-        }
         if (confirmed) {
-          const rosterPlayer = (rosterData?.players || []).find((p) => String(p.id) === String(goalie.id));
-          if (rosterPlayer && isPlayerOut(rosterPlayer)) {
-            return { name: confirmed.name, statLabel: confirmed.statLabel, value: confirmed.value, factor: 1, direction: "opponent", out: true, source: "probable" };
+          // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): the
+          // probable/confirmed starter is priced ONLY when he is
+          // actually available. He is unavailable when current news
+          // reports him out, when the availability pool dropped him
+          // (Out / Injured Reserve — he is simply absent from the
+          // fetched pool), or when his pool entry itself reads out.
+          // An unavailable starter is replaced by the usage leader
+          // among the goalies actually available, and the swap is
+          // recorded. No fill-in determinable: the caller declines
+          // the matchup rather than pricing a goalie who is not
+          // playing (or silently pricing no goalie at all).
+          const poolPlayers = rosterData && Array.isArray(rosterData.players) ? rosterData.players : null;
+          const inPool = poolPlayers ? poolPlayers.find((p) => String(p.id) === String(goalie.id)) : null;
+          const newsOut = Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.some((n) => String(n || "").trim().toLowerCase() === String(confirmed.name || "").trim().toLowerCase());
+          const unavailable = newsOut || (poolPlayers && poolPlayers.length > 0 && !inPool) || (inPool && isPlayerOut(inPool));
+          if (unavailable) {
+            const fillIn = rosterData ? await getKeyPlayerFactor(league, rosterData, env) : null;
+            if (fillIn && !fillIn.out) { fillIn.source = "usage-leader"; fillIn.replacedOutName = confirmed.name; return fillIn; }
+            return { name: confirmed.name, statLabel: confirmed.statLabel, value: confirmed.value, factor: 1, direction: "opponent", out: true, source: "probable", replacementFailed: true };
           }
           return confirmed;
         }
@@ -11043,6 +11133,16 @@ Infielder bats in the sim (tier 4, Drew's order SS > 1B > 2B/3B): ${teamA} SS ${
       };
       const keyA = await resolveGoalieKey(goalies?.goalieA, rosterA);
       const keyB = await resolveGoalieKey(goalies?.goalieB, rosterB);
+      // Record determined goalie swaps; a failed determination on
+      // either side declines the matchup (checked before the sim).
+      for (const [k, teamName] of [[keyA, teamA], [keyB, teamB]]) {
+        if (k && k.replacedOutName && !k.out) {
+          replacementRecords.push({ team: teamName, out: k.replacedOutName, in: k.name, statLabel: k.statLabel, value: k.value, basis: "the usage leader among the goalies actually available, priced on his own current-season numbers" });
+        }
+        if (k && k.replacementFailed) {
+          replacementDecline = `CANNOT_VERIFY: ${teamName}'s starting goalie ${k.name} is out, and his replacement could not be determined — no other available goalie on the roster carries a usable stat line. The simulation did not run rather than price this game on the wrong goalie. Do NOT produce a [PICK] tag. Tell the user plainly that you're unable to process this matchup right now because the replacement goalie could not be determined.`;
+        }
+      }
       const describeGoalie = (k, teamName) => {
         if (!k) return `${teamName}: no usable goalie data found`;
         if (k.out) return `${teamName}: ${k.name} currently listed OUT \u2014 not factored in`;
@@ -11071,8 +11171,47 @@ Goalie factored directly into this simulation (the key player in hockey): ${desc
     try {
       const rosterA = await fetchTeamRosterRaw(league, teamA, env, keyPlayerOutNames);
       const rosterB = await fetchTeamRosterRaw(league, teamB, env, keyPlayerOutNames);
-      const keyA = rosterA ? await getKeyPlayerFactor(league, rosterA, env) : null;
-      const keyB = rosterB ? await getKeyPlayerFactor(league, rosterB, env) : null;
+      let keyA = rosterA ? await getKeyPlayerFactor(league, rosterA, env) : null;
+      let keyB = rosterB ? await getKeyPlayerFactor(league, rosterB, env) : null;
+      // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): for each
+      // team whose key player was reported out before the sim, price
+      // his replacement in his place — the man current coverage named
+      // (verified against this roster, priced on his own numbers)
+      // first, the usage leader at the role in the available pool
+      // second. Neither determinable: replacementDecline is set and
+      // the matchup declines before the Monte Carlo runs, rather than
+      // pricing the game on the wrong player.
+      const determineSide = async (sideKey, teamName, rosterData, usageFactor) => {
+        const outName = keyPlayerOutByTeam && keyPlayerOutByTeam[sideKey];
+        if (!outName) return usageFactor;
+        const mention = keyPlayerReplacements && keyPlayerReplacements[String(outName).trim().toLowerCase()];
+        let namedFactor = null;
+        if (mention && mention.name) {
+          if (usageFactor && String(mention.name).trim().toLowerCase() === String(usageFactor.name || "").trim().toLowerCase()) {
+            namedFactor = usageFactor;
+          } else if (rosterData) {
+            try { namedFactor = await getSpecificKeyPlayerFactor(league, rosterData, mention.name, env); } catch (e) { namedFactor = null; }
+          }
+        }
+        const choice = choosePricedReplacement(namedFactor, usageFactor);
+        if (!choice.factor) {
+          replacementDecline = `CANNOT_VERIFY: ${teamName}'s key player ${outName} is out, and his replacement could not be determined — current coverage names no fill-in who verifies against the roster, and no available player at the role carries a usable stat line. The simulation did not run rather than price this game on the wrong player. Do NOT produce a [PICK] tag. Tell the user plainly that you're unable to process this matchup right now because the replacement for an out key player could not be determined.`;
+          return usageFactor;
+        }
+        replacementRecords.push({
+          team: teamName,
+          out: outName,
+          in: choice.factor.name,
+          statLabel: choice.factor.statLabel,
+          value: choice.factor.value,
+          basis: choice.basis === "named"
+            ? "named as the replacement in current coverage, verified against the roster, and priced on his own current-season numbers"
+            : "the usage leader at the role among the players actually available, priced on his own current-season numbers"
+        });
+        return choice.factor;
+      };
+      keyA = await determineSide("A", teamA, rosterA, keyA);
+      keyB = await determineSide("B", teamB, rosterB, keyB);
       const describeKey = /* @__PURE__ */ __name22222222222((k, teamName) => {
         if (!k) return `${teamName}: no usable key-player data found`;
         if (k.out) return `${teamName}: ${k.name} (${k.statLabel}: ${k.value}) currently listed OUT \u2014 not factored in`;
@@ -11121,13 +11260,39 @@ Kicker in the sim (special-teams input to the weighted composite): ${teamA} K ${
       const stars = await getSoccerStarFactors(env, teamA, teamB);
       let starA = stars?.starA || null;
       let starB = stars?.starB || null;
-      // KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): a top scorer
-      // the current news reports out carries no star factor — the game
-      // is priced without him (the scorer feed names no replacement).
-      if (Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.length) {
-        const outSet = new Set(keyPlayerOutNames.map((n) => String(n || "").trim().toLowerCase()));
-        if (starA && outSet.has(String(starA.name || "").trim().toLowerCase())) starA = { name: starA.name, out: true };
-        if (starB && outSet.has(String(starB.name || "").trim().toLowerCase())) starB = { name: starB.name, out: true };
+      // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): a top
+      // scorer who is out — reported in current news OR dropped by
+      // the availability pool (Out / Injured Reserve on the roster
+      // pull) — is replaced by the next scorer on his own club from
+      // the scorer table who is actually available, priced on his own
+      // goals/game, and the swap is recorded. Only when the club has
+      // no other scorer in the table does the side carry no star
+      // factor — nothing is fabricated either way.
+      const soccerOutSet = new Set((Array.isArray(keyPlayerOutNames) ? keyPlayerOutNames : []).map((n) => String(n || "").trim().toLowerCase()));
+      if (starA || starB) {
+        try {
+          const [rosA, rosB] = await Promise.all([
+            fetchTeamRosterRaw(league, teamA, env, keyPlayerOutNames),
+            fetchTeamRosterRaw(league, teamB, env, keyPlayerOutNames)
+          ]);
+          for (const rp of [...((rosA && rosA.removedPlayers) || []), ...((rosB && rosB.removedPlayers) || [])]) {
+            if (rp && rp.name) soccerOutSet.add(String(rp.name).trim().toLowerCase());
+          }
+        } catch (e) { /* fail-open: the news-out set still applies */ }
+      }
+      if (starA && soccerOutSet.has(String(starA.name || "").trim().toLowerCase())) {
+        const rep = pickSoccerReplacement(stars?.listA, soccerOutSet);
+        if (rep) {
+          replacementRecords.push({ team: teamA, out: starA.name, in: rep.name, statLabel: rep.statLabel, value: rep.value, basis: "the next scorer on the club in the scorer table who is actually available, priced on his own goals/game" });
+          starA = rep;
+        } else starA = { name: starA.name, out: true };
+      }
+      if (starB && soccerOutSet.has(String(starB.name || "").trim().toLowerCase())) {
+        const rep = pickSoccerReplacement(stars?.listB, soccerOutSet);
+        if (rep) {
+          replacementRecords.push({ team: teamB, out: starB.name, in: rep.name, statLabel: rep.statLabel, value: rep.value, basis: "the next scorer on the club in the scorer table who is actually available, priced on his own goals/game" });
+          starB = rep;
+        } else starB = { name: starB.name, out: true };
       }
       const describeStar = (k, teamName) => {
         if (!k) return `${teamName}: no usable top-scorer data found`;
@@ -11365,6 +11530,14 @@ Weighted 12-factor composite edge (${leader} ${comp.edge >= 0 ? "+" : ""}${comp.
 Basketball Four Factors in the sim (eFG%, TOV%, OREB vs this opponent's DREB, FT rate/FT%, 3P%, pace, AST/TO; early-season shrunk): ${fmtSheet(teamA, statsA, packA)}; ${fmtSheet(teamB, statsB, packB)}. Cite these in the writeup.`;
     }
   }
+  // REPLACEMENT DETERMINATION gate (Drew's order, 2026-12-31): a
+  // factored role whose key player is out and whose replacement could
+  // not be determined declines the matchup here, before any Monte
+  // Carlo trial runs — the game is never priced on the wrong player.
+  // Determined swaps print with the simulation output so the writer
+  // features the man actually playing.
+  if (replacementDecline) return replacementDecline;
+  if (replacementRecords.length) keyPlayerLine += formatReplacementLine(replacementRecords);
   const result = runTeamSportSimulation({
     offenseA: statsA.offense,
     defenseA: statsA.defense,
@@ -11816,6 +11989,25 @@ async function getKeyPlayerFactor(league, rosterData, env = null) {
     out
   };
 }
+async function getSpecificKeyPlayerFactor(league, rosterData, playerName, env = null) {
+  // REPLACEMENT RESEARCH (Drew's order, 2026-12-31): price ONE named
+  // player through the exact key-player math — used when current
+  // coverage names the replacement for an out key player, so the man
+  // actually filling in is priced on his own current-season numbers
+  // instead of whoever the usage sort surfaces. Runs getKeyPlayerFactor
+  // on a roster view containing only him; returns null when he is not
+  // in the available pool or has no usable stat line at all.
+  if (!rosterData || !Array.isArray(rosterData.players) || !playerName) return null;
+  const target = String(playerName).trim().toLowerCase();
+  const hit = rosterData.players.find((p) => String((p && (p.fullName || p.displayName)) || "").trim().toLowerCase() === target);
+  if (!hit) return null;
+  const solo = { team: rosterData.team, players: [hit], sportPath: rosterData.sportPath };
+  const factor = await getKeyPlayerFactor(league, solo, env);
+  if (!factor || factor.out) return null;
+  if (String(factor.name || "").trim().toLowerCase() !== target) return null;
+  return factor;
+}
+__name(getSpecificKeyPlayerFactor, "getSpecificKeyPlayerFactor");
 __name(getKeyPlayerFactor, "getKeyPlayerFactor");
 __name2(getKeyPlayerFactor, "getKeyPlayerFactor");
 __name22(getKeyPlayerFactor, "getKeyPlayerFactor");
@@ -12027,10 +12219,16 @@ async function fetchMatchupResearch(league, teamA, teamB, env = {}) {
 // each team's key player. A story that names the player AND carries an
 // explicit out signal in the same headline or sentence marks him
 // news-out; runMatchupSimulation then has him marked out of the player
-// pool (applyNewsOutMarks inside fetchTeamRosterRaw), the fill-in is
-// identified by the same usage selection that picked him, and the
-// Monte Carlo runs on the players who are actually playing — the
-// matchup is never declined over an availability story. Softer signals
+// pool (applyNewsOutMarks inside fetchTeamRosterRaw) and the Monte
+// Carlo runs on the players who are actually playing. REPLACEMENT
+// DETERMINATION (Drew's order, later the same day) sits on top of
+// this: the fill-in is no longer just whoever the usage selection
+// surfaces — he is searched in the same coverage (extractReplacementName
+// + roster verification in the wrapper), researched on his own
+// numbers (getSpecificKeyPlayerFactor), and priced into the Monte
+// Carlo in the out player's place, with the swap recorded in the sim
+// output. When no replacement can be determined for a factored role,
+// the matchup DECLINES rather than price the wrong player. Softer signals
 // (questionable, doubtful, game-time decision) change nothing in the
 // pool — those stories ride into the writer's context as a KEY PLAYER
 // NEWS block instead. Fail-open: no feed, no story, or any error
@@ -12098,23 +12296,101 @@ function selectKeyPlayerStories(articles, names, perPlayerLimit = 2) {
 function formatKeyPlayerStories(stories) {
   if (!stories || !stories.length) return "";
   const lines = stories.map((s) => `- ${s.name}: ${s.headline}${s.desc ? ` — ${s.desc}` : ""}`);
-  return `KEY PLAYER NEWS (current coverage on the key players this simulation prices through, searched live BEFORE the simulation ran):\n${lines.join("\n")}\nIf any story above reports one of these players OUT, he was removed from the simulation's player pool before the Monte Carlo ran and the game was priced with the next man up in his place — the factored key player in the simulation output is the player who is actually playing. Do not name the out player in the writeup. If a story reports one of these players questionable, doubtful, or a game-time decision, do not build the writeup around him as the engine of his team — feature the next man up from the roster instead.`;
+  return `KEY PLAYER NEWS (current coverage on the key players this simulation prices through, searched live BEFORE the simulation ran):\n${lines.join("\n")}\nIf any story above reports one of these players OUT, he was removed from the simulation's player pool before the Monte Carlo ran and his replacement was searched, researched, and priced into the Monte Carlo in his place — the REPLACEMENTS section of the simulation output names who was priced in. Do not name the out player in the writeup. If a story reports one of these players questionable, doubtful, or a game-time decision, do not build the writeup around him as the engine of his team — feature the next man up from the roster instead.`;
+}
+// REPLACEMENT DETERMINATION (Drew's order, 2026-12-31, ~4:44 PM ET:
+// "If the key player is OUT then the replacement needs to be searched
+// and researched and then priced into the monte carlo simulations").
+// When a key player is out, naming the next man up by pool order alone
+// is not enough: the replacement is SEARCHED in the same current
+// coverage that reported the starter out (stories routinely name him —
+// "starts in his place", "will start", "gets the nod"), RESEARCHED
+// (his own current-season stat line is fetched and factored with the
+// same math as the starter's), and PRICED INTO the Monte Carlo in the
+// out player's place. A coverage-named replacement is only accepted
+// when he verifies against the team's actual roster. When coverage
+// names nobody usable, the usage leader at the role in the available
+// pool is priced instead. When NEITHER produces a replacement with a
+// real stat line for a factored role (football QB, hockey goalie, the
+// basketball scoring slot), the matchup DECLINES — pricing a game on
+// the wrong player is the corruption this layer exists to end (10 of
+// the day's 75 logged picks were deleted on 2026-12-31 because their
+// writeups were built around players who were not playing).
+const REPLACEMENT_NAME_PATTERNS = [
+  /([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){1,2}) (?:will start|starts|is starting|is expected to start|is set to start|gets the start|gets the nod|takes over|steps in|named (?:the )?starter)\b/,
+  /([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){1,2}) starts in (?:his|her) place\b/
+];
+function extractReplacementName(text) {
+  // Pure (testable): pull a replacement's name out of coverage text.
+  // Sentence-scoped with the same abbreviation protection
+  // selectKeyPlayerStories uses, so "Demary Jr." never splits a name.
+  // Conservative on purpose: a missed name falls back to the usage
+  // leader; a wrong name is blocked by the roster verification the
+  // caller runs before the name is used for anything.
+  const t = String(text || "");
+  if (!t) return null;
+  const protectedText = t.replace(/\b(Jr|Sr|St|Dr|Mr|Mrs|Ms|vs)\./g, "$1\u0001");
+  for (const rawSentence of protectedText.split(/(?<=[.!?])\s+/)) {
+    const sentence = rawSentence.replace(/\u0001/g, ".");
+    for (const re of REPLACEMENT_NAME_PATTERNS) {
+      const m = sentence.match(re);
+      if (m) {
+        const name = m[1].trim();
+        if (name && !/^(The|With|After|As|When|If|And|But)\b/.test(name)) return name;
+      }
+    }
+  }
+  return null;
+}
+function choosePricedReplacement(namedFactor, usageFactor) {
+  // Pure (testable): the priced-replacement precedence. A replacement
+  // named in current coverage and researched to a real stat line is
+  // priced first; the usage leader at the role in the available pool
+  // is the fallback; neither means no replacement could be determined.
+  if (namedFactor && !namedFactor.out) return { factor: namedFactor, basis: "named" };
+  if (usageFactor && !usageFactor.out) return { factor: usageFactor, basis: "usage" };
+  return { factor: null, basis: "none" };
+}
+function pickSoccerReplacement(list, outNamesLower) {
+  // Pure (testable): the next scorer on the club who is not out, from
+  // the club's ranked scorer list (goals desc, as the feed orders it).
+  if (!Array.isArray(list)) return null;
+  const out = outNamesLower instanceof Set ? outNamesLower : new Set(outNamesLower || []);
+  for (const s of list) {
+    if (s && s.name && !out.has(String(s.name).trim().toLowerCase())) return s;
+  }
+  return null;
+}
+function formatReplacementLine(records) {
+  if (!Array.isArray(records) || !records.length) return "";
+  const lines = records.map((r) => `- ${r.team}: ${r.out} is OUT — replacement determined and priced into the simulation: ${r.in}${r.statLabel ? ` (${r.statLabel}: ${r.value})` : ""} — ${r.basis}.`);
+  return `\nREPLACEMENTS (key players ruled out before the simulation; each replacement was searched in current coverage, researched on his own current-season numbers, and priced into the Monte Carlo in the out player's place):\n${lines.join("\n")}\nFeature the replacement in that role in the writeup. Do not present an out player as playing.`;
 }
 async function fetchKeyPlayerResearch(league, names, env = {}) {
   try {
     const clean = [...new Set((Array.isArray(names) ? names : []).map((n) => String(n || "").trim()).filter(Boolean))];
-    if (!clean.length) return { text: "", outNames: [], stories: [] };
+    if (!clean.length) return { text: "", outNames: [], stories: [], replacementMentions: {} };
     const key = normalizeLeague(league);
     const path = ESPN_LEAGUE_PATHS[key];
-    if (!path) return { text: "", outNames: [], stories: [] };
+    if (!path) return { text: "", outNames: [], stories: [], replacementMentions: {} };
     const articles = await fetchEspnLeagueNewsArticles(path, env);
-    if (!articles) return { text: "", outNames: [], stories: [] };
+    if (!articles) return { text: "", outNames: [], stories: [], replacementMentions: {} };
     const stories = selectKeyPlayerStories(articles, clean, 2);
     const outNames = [...new Set(stories.filter((s) => s.out).map((s) => s.name))];
-    return { text: formatKeyPlayerStories(stories), outNames, stories };
+    // REPLACEMENT SEARCH (Drew's order, 2026-12-31): the same coverage
+    // that reports the key player out often names who fills in. Extract
+    // a candidate name from each out story; the caller verifies it
+    // against the team's real roster before it is used for anything.
+    const replacementMentions = {};
+    for (const s of stories) {
+      if (!s.out) continue;
+      const cand = extractReplacementName(`${s.headline}. ${s.desc || ""}`);
+      if (cand) replacementMentions[String(s.name).trim().toLowerCase()] = cand;
+    }
+    return { text: formatKeyPlayerStories(stories), outNames, stories, replacementMentions };
   } catch (err) {
     console.error("fetchKeyPlayerResearch failed:", err.message);
-    return { text: "", outNames: [], stories: [] };
+    return { text: "", outNames: [], stories: [], replacementMentions: {} };
   }
 }
 __name(selectTopStories, "selectTopStories");
@@ -12125,6 +12401,10 @@ __name(keyPlayerOutSignal, "keyPlayerOutSignal");
 __name(selectKeyPlayerStories, "selectKeyPlayerStories");
 __name(formatKeyPlayerStories, "formatKeyPlayerStories");
 __name(fetchKeyPlayerResearch, "fetchKeyPlayerResearch");
+__name(extractReplacementName, "extractReplacementName");
+__name(choosePricedReplacement, "choosePricedReplacement");
+__name(pickSoccerReplacement, "pickSoccerReplacement");
+__name(formatReplacementLine, "formatReplacementLine");
 async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
   // ROSTER GATE - STEP ONE (facts-and-stats law): for team sports the
   // roster pull happens before the simulation runs. The Monte Carlo's
@@ -12148,12 +12428,14 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
   // gate, BEFORE the Monte Carlo loop inside runMatchupSimulationCore.
   // Identify each team's key player from the gated rosters and search
   // current news for him (fetchKeyPlayerResearch). A hard-out signal
-  // does NOT decline the matchup: the player is marked out of the pool
-  // (args.keyPlayerOutNames, applied inside fetchTeamRosterRaw), the
-  // fill-in is identified by the same usage selection that picked him,
-  // and the Monte Carlo runs once it is pricing the players who are
-  // actually playing. Fail-open: any error or silence from the feed and
-  // the simulation proceeds as before.
+  // marks the player out of the pool (args.keyPlayerOutNames, applied
+  // inside fetchTeamRosterRaw) and his replacement is determined —
+  // searched in the same coverage, verified against the roster,
+  // researched, and priced into the Monte Carlo in his place (see
+  // REPLACEMENT DETERMINATION in the core). Only when no replacement
+  // can be determined for a factored role does the matchup decline.
+  // Fail-open: any error or silence from the feed and the simulation
+  // proceeds as before.
   if (gateA && gateB) {
     try {
       const keyNames = [];
@@ -12177,7 +12459,32 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
       if (keyNames.length) {
         const kp = await fetchKeyPlayerResearch(args.league, keyNames.map((k) => k.name), env);
         keyPlayerNewsText = kp.text;
-        if (kp.outNames.length) args.keyPlayerOutNames = kp.outNames;
+        if (kp.outNames.length) {
+          args.keyPlayerOutNames = kp.outNames;
+          // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): hand
+          // the core the out key player PER TEAM, plus any replacement
+          // the coverage named — verified here against the team's real
+          // gated roster (the candidate must be on the roster and must
+          // not be the out player himself) before the core may price
+          // him in. An unverified name is dropped, never priced.
+          const outLower = new Set(kp.outNames.map((n) => String(n).trim().toLowerCase()));
+          const byTeam = {};
+          const mentions = kp.replacementMentions || {};
+          const verified = {};
+          for (const k of keyNames) {
+            const lk = String(k.name).trim().toLowerCase();
+            if (!outLower.has(lk)) continue;
+            if (k.team === args.teamA) byTeam.A = k.name;
+            else if (k.team === args.teamB) byTeam.B = k.name;
+            const cand = mentions[lk];
+            if (!cand) continue;
+            const gate = k.team === args.teamA ? gateA : gateB;
+            const hit = (gate && Array.isArray(gate.players) ? gate.players : []).find((p) => String((p && (p.fullName || p.displayName)) || "").trim().toLowerCase() === String(cand).trim().toLowerCase());
+            if (hit) verified[lk] = { name: hit.fullName || hit.displayName, team: k.team };
+          }
+          if (byTeam.A || byTeam.B) args.keyPlayerOutByTeam = byTeam;
+          if (Object.keys(verified).length) args.keyPlayerReplacements = verified;
+        }
       }
     } catch (err) {
       console.error("Key-player news check failed:", err.message);

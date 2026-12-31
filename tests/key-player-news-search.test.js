@@ -100,7 +100,7 @@ const block = formatKeyPlayerStories([{ name: 'Kevin Jennings', headline: 'Jenni
 check('block carries the KEY PLAYER NEWS header', block.includes('KEY PLAYER NEWS'));
 check('block names the player and headline', block.includes('Kevin Jennings') && block.includes('Jennings questionable'));
 check('block carries the questionable instruction', block.includes('do not build the writeup around him'));
-check('block says the game was priced with the next man up', block.includes('priced with the next man up'));
+check('block says the replacement was searched, researched, and priced in', block.includes('his replacement was searched, researched, and priced into the Monte Carlo in his place'));
 check('block never mentions declining', !/declin/i.test(block));
 
 // --- applyNewsOutMarks + the pool: priced without him, fill-in remains ---
@@ -132,11 +132,11 @@ check('key-player news block is prepended to the writer context', src.includes('
 check('MLB key players come from probable pitchers', src.slice(wrapperStart, coreCall).includes('getMLBProbablePitchers(args.teamA, args.teamB, args.eventDate, env)'));
 check('soccer key players come from top scorers', src.slice(wrapperStart, coreCall).includes('getSoccerStarFactors(env, args.teamA, args.teamB)'));
 check('roster-gate rosters feed the key-player selection', src.slice(wrapperStart, coreCall).includes('getKeyPlayerFactor(args.league, gateA, env)'));
-check('core prices the marked pool at all three branch roster fetches', (src.match(/fetchTeamRosterRaw\(league, teamA, env, keyPlayerOutNames\)/g) || []).length === 3);
-check('fetchTeamRosterRaw marks before it drops', src.includes('dropUnavailablePlayers(applyNewsOutMarks(pool, newsOutNames))'));
+check('core prices the marked pool at all four branch roster fetches', (src.match(/fetchTeamRosterRaw\(league, teamA, env, keyPlayerOutNames\)/g) || []).length === 4);
+check('fetchTeamRosterRaw marks before it drops', src.includes('const markedPool = applyNewsOutMarks(pool, newsOutNames)') && src.indexOf('applyNewsOutMarks(pool, newsOutNames)') < src.indexOf('dropUnavailablePlayers(markedPool)'));
 check('writer rosters exclude the out player too', src.includes('getTeamRoster({ league: args.league, team: args.teamA, newsOutNames: args.keyPlayerOutNames }, env)'));
-check('news-out probable MLB starter is priced as unlisted', src.includes('pitchers.pitcherA = null; pitchers.uncertainPitcher = true'));
-check('news-out probable NHL starter falls back to the fill-in', src.includes('price\n          // the fill-in') || src.includes('the fill-in (the usage leader among the available goalies'));
+check('news-out probable MLB starter is nulled and a rotation replacement is determined', src.includes('mlbOutA = pitchers.pitcherA.name; pitchers.pitcherA = null') && src.includes('getMlbRotationReplacement(teamA, env, keyPlayerOutNames)'));
+check('out probable NHL starter falls back to the fill-in and records the swap', src.includes('fillIn.replacedOutName = confirmed.name'));
 
 console.log(`key-player-news-search: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
