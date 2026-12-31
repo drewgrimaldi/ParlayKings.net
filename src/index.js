@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2026-12-31 1:50 PM ET',
+    title: 'KEY-PLAYER NEWS SEARCH — BEFORE THE MONTE CARLO',
+    notes: `Drew's order (2026-12-31), after 10 of the day's 75 logged picks had to be deleted because their writeups were built around players who were not playing (bowl opt-outs the roster feed never carried, UConn's Demary Jr. and Solo Ball, Marquette's Nigel James Jr., Louisiana's Cooper and Harris, and more — every one caught after logging by the Freedom/Justice/Liberty scans, none caught at creation). The matchup research search is now focused on key players and runs BEFORE the Monte Carlo loop. In runMatchupSimulation, right after the roster gate passes and before runMatchupSimulationCore is called, the wrapper identifies each team's key player from the gated rosters — getKeyPlayerFactor (the usage QB in football, the top scorer in basketball, the usage goalie in hockey), the probable starting pitchers in MLB, the top scorers in soccer — and searches the live ESPN league news feed for current stories naming those players (new fetchKeyPlayerResearch / selectKeyPlayerStories, sharing the research bundle's cached feed fetch, now fetchEspnLeagueNewsArticles). Two outcomes: (1) HARD OUT — a story naming the key player carries an explicit out signal in the same sentence or headline (ruled out, will not play, opted out, out indefinitely, season-ending, injured reserve, surgery) and the matchup is declined with a CANNOT_VERIFY before any trial runs, because the roster data pricing the game through him has not caught up with the news; no pick is produced rather than a pick built on a player who is not playing. (2) NO HARD OUT — the focused stories ride into the writer's context as a KEY PLAYER NEWS block ahead of the top stories and rosters, with the instruction that a key player reported questionable, doubtful, or a game-time decision is not to be built around as his team's engine. Fail-open throughout: no feed, no story, or any error and the simulation proceeds exactly as before — the morning scans (Freedom 6:40, Justice 6:55, Liberty 7:00) remain the second net, and this check only sees stories the ESPN league feed carries. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule (Out/IR dropped, Questionable/Day-To-Day stay). Covered by tests/key-player-news-search.test.js. Model stays 1.7.2.`
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-30 12:48 PM ET',
     title: 'NBA 70+ SHAVE — THE DEC 2 APPROVAL, IMPLEMENTED',
     notes: `Drew's order (2026-12-30), closing the open item the calibration briefs kept flagging: the NBA 70%+ 3-point shave he approved on 2026-12-02 was never implemented — the only shave in the code was the NHL one. It is in now, wired the same way: an NBA pick's published confidence takes a down-only shave of 3 points at 70% or above, after band calibration and before the 80+ band cap, floor 51, exact-50 untouched (the 50/50 rule owns it). The 50s and 60s bands are untouched — no shave was approved for them, and the 2026-12-29 brief measured the 60s band at +5.3 against the 70s band's -16.3 (n=94). Market-anchor picks are not shaved in effect: the anchor gate sets their logged confidence to the market's implied price after this runs. Already-logged picks are unchanged. Covered by tests/nba-calibration-shave.test.js; the confidence-write census in tests/confidence-sim-lock.test.js now counts the NBA shave as a sanctioned rewrite site. Untouched: shrinkage 0.40, down-only band calibration, the NHL shave, the 80+ cap at 79, the 50/50 rule, grading. Model stays 1.7.2.`
@@ -12225,40 +12231,147 @@ function formatTopStories(stories) {
   const lines = stories.map((s) => `- ${s.headline}${s.desc ? ` — ${s.desc}` : ""}`);
   return `TOP STORIES (researched coverage for this matchup, fetched live — build the writeup's setup and storylines from these):\n${lines.join("\n")}`;
 }
+async function fetchEspnLeagueNewsArticles(path, env = {}) {
+  let data = null;
+  const cacheUrl = `https://sam-tool-cache.internal/espn-news/${encodeURIComponent(path)}`;
+  if (typeof caches !== "undefined" && caches.default) {
+    try {
+      const hit = await caches.default.match(new Request(cacheUrl));
+      if (hit) data = await hit.json();
+    } catch (e) {}
+  }
+  if (!data) {
+    const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/news?limit=40`, {}, { env });
+    if (!res || !res.ok) return null;
+    data = await res.json();
+    if (data && Array.isArray(data.articles) && typeof caches !== "undefined" && caches.default) {
+      try {
+        await caches.default.put(new Request(cacheUrl), new Response(JSON.stringify(data), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" }
+        }));
+      } catch (e) {}
+    }
+  }
+  return data && Array.isArray(data.articles) ? data.articles : null;
+}
 async function fetchMatchupResearch(league, teamA, teamB, env = {}) {
   try {
     const key = normalizeLeague(league);
     const path = ESPN_LEAGUE_PATHS[key];
     if (!path) return "";
-    let data = null;
-    const cacheUrl = `https://sam-tool-cache.internal/espn-news/${encodeURIComponent(path)}`;
-    if (typeof caches !== "undefined" && caches.default) {
-      try {
-        const hit = await caches.default.match(new Request(cacheUrl));
-        if (hit) data = await hit.json();
-      } catch (e) {}
-    }
-    if (!data) {
-      const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/news?limit=40`, {}, { env });
-      if (!res || !res.ok) return "";
-      data = await res.json();
-      if (data && Array.isArray(data.articles) && typeof caches !== "undefined" && caches.default) {
-        try {
-          await caches.default.put(new Request(cacheUrl), new Response(JSON.stringify(data), {
-            headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" }
-          }));
-        } catch (e) {}
-      }
-    }
-    return formatTopStories(selectTopStories(data.articles || [], teamA, teamB, 5));
+    const articles = await fetchEspnLeagueNewsArticles(path, env);
+    if (!articles) return "";
+    return formatTopStories(selectTopStories(articles, teamA, teamB, 5));
   } catch (err) {
     console.error("fetchMatchupResearch failed:", err.message);
     return "";
   }
 }
+// KEY-PLAYER NEWS SEARCH (Drew's order, 2026-12-31): the research search,
+// focused on the key players the simulation prices through, run BEFORE
+// the Monte Carlo loop (see runMatchupSimulation). The roster pool drops
+// players ESPN's injury data marks Out — but that data lags the news
+// (bowl opt-outs, late scratches, small-school injuries), and on
+// 2026-12-31 ten logged picks had to be deleted because their writeups
+// were built around players the news already knew were not playing.
+// This check searches the same live league news feed for stories naming
+// each team's key player. A story that names the player AND carries an
+// explicit out signal in the same headline or sentence marks him
+// news-out; runMatchupSimulation declines the matchup before any trial
+// runs. Softer signals (questionable, doubtful, game-time decision)
+// never decline — those stories ride into the writer's context as a
+// KEY PLAYER NEWS block instead. Fail-open: no feed, no story, or any
+// error returns empty and the simulation proceeds exactly as before.
+const KEY_PLAYER_OUT_PATTERNS = [
+  /\bruled out\b/i,
+  /\bwill not play\b/i,
+  /\bwon't play\b/i,
+  /\bwill miss\b/i,
+  /\bopt(?:s|ed|ing)? out\b/i,
+  /\bopt-?out\b/i,
+  /\bout indefinitely\b/i,
+  /\bseason[- ]ending\b/i,
+  /\bout for the season\b/i,
+  /\binjured reserve\b/i,
+  /\bundergo(?:es)? surgery\b/i,
+  /\bhad surgery\b/i,
+  /\bsidelined\b[^.]{0,60}\binjur/i,
+  /\bout\b[^.]{0,40}\binjur/i,
+  /\binjur[^.]{0,40}\bout\b/i
+];
+function keyPlayerOutSignal(text) {
+  const t = String(text || "");
+  return KEY_PLAYER_OUT_PATTERNS.some((re) => re.test(t));
+}
+function selectKeyPlayerStories(articles, names, perPlayerLimit = 2) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const out = [];
+  for (const name of Array.isArray(names) ? names : []) {
+    const full = String(name || "").trim();
+    if (!full) continue;
+    // Letter-boundary match (not \b) so names ending in punctuation —
+    // "Silas Demary Jr." — still match the text that names them.
+    const re = new RegExp(`(?<![A-Za-z])${esc(full)}(?![A-Za-z])`, "i");
+    const hits = [];
+    for (const a of Array.isArray(articles) ? articles : []) {
+      const headline = a && a.headline ? String(a.headline) : "";
+      const desc = a && a.description ? String(a.description) : "";
+      const cats = (a && Array.isArray(a.categories) ? a.categories : []).map((c) => (c && c.description) || "").join(" ");
+      if (!headline || !re.test(`${headline} ${desc} ${cats}`)) continue;
+      // The out signal must attach to THIS player: the headline counts
+      // when it names him; in the description, the signal has to share
+      // a sentence with his name, so a teammate's injury in the next
+      // sentence never marks him out.
+      let isOut = false;
+      if (re.test(headline) && keyPlayerOutSignal(headline)) isOut = true;
+      if (!isOut && desc) {
+        // Split into sentences without breaking on abbreviation periods
+        // ("Demary Jr. is sidelined..." must stay one sentence, or the
+        // name and the signal land in different fragments).
+        const protectedDesc = desc.replace(/\b(Jr|Sr|St|Dr|Mr|Mrs|Ms|vs)\./g, "$1\u0001");
+        for (const rawSentence of protectedDesc.split(/(?<=[.!?])\s+/)) {
+          const sentence = rawSentence.replace(/\u0001/g, ".");
+          if (re.test(sentence) && keyPlayerOutSignal(sentence)) { isOut = true; break; }
+        }
+      }
+      const when = a && a.published ? Date.parse(a.published) : NaN;
+      hits.push({ name: full, headline, desc, when: isFinite(when) ? when : 0, out: isOut });
+    }
+    hits.sort((x, y) => (Number(y.out) - Number(x.out)) || (y.when - x.when));
+    out.push(...hits.slice(0, perPlayerLimit));
+  }
+  return out;
+}
+function formatKeyPlayerStories(stories) {
+  if (!stories || !stories.length) return "";
+  const lines = stories.map((s) => `- ${s.name}: ${s.headline}${s.desc ? ` — ${s.desc}` : ""}`);
+  return `KEY PLAYER NEWS (current coverage on the key players this simulation prices through, searched live BEFORE the simulation ran):\n${lines.join("\n")}\nIf any story above reports one of these players questionable, doubtful, or a game-time decision, do not build the writeup around him as the engine of his team — feature the next man up from the roster instead. A story reporting a key player OUT never reaches this block: the matchup is declined before the simulation runs.`;
+}
+async function fetchKeyPlayerResearch(league, names, env = {}) {
+  try {
+    const clean = [...new Set((Array.isArray(names) ? names : []).map((n) => String(n || "").trim()).filter(Boolean))];
+    if (!clean.length) return { text: "", outNames: [], stories: [] };
+    const key = normalizeLeague(league);
+    const path = ESPN_LEAGUE_PATHS[key];
+    if (!path) return { text: "", outNames: [], stories: [] };
+    const articles = await fetchEspnLeagueNewsArticles(path, env);
+    if (!articles) return { text: "", outNames: [], stories: [] };
+    const stories = selectKeyPlayerStories(articles, clean, 2);
+    const outNames = [...new Set(stories.filter((s) => s.out).map((s) => s.name))];
+    return { text: formatKeyPlayerStories(stories), outNames, stories };
+  } catch (err) {
+    console.error("fetchKeyPlayerResearch failed:", err.message);
+    return { text: "", outNames: [], stories: [] };
+  }
+}
 __name(selectTopStories, "selectTopStories");
 __name(formatTopStories, "formatTopStories");
+__name(fetchEspnLeagueNewsArticles, "fetchEspnLeagueNewsArticles");
 __name(fetchMatchupResearch, "fetchMatchupResearch");
+__name(keyPlayerOutSignal, "keyPlayerOutSignal");
+__name(selectKeyPlayerStories, "selectKeyPlayerStories");
+__name(formatKeyPlayerStories, "formatKeyPlayerStories");
+__name(fetchKeyPlayerResearch, "fetchKeyPlayerResearch");
 async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
   // ROSTER GATE - STEP ONE (facts-and-stats law): for team sports the
   // roster pull happens before the simulation runs. The Monte Carlo's
@@ -12267,13 +12380,58 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
   // instead of running on team rates alone and narrating the gap in
   // the writeup.
   const gateKey = normalizeLeague(args.league);
+  let keyPlayerNewsText = "";
+  let gateA = null, gateB = null;
   if (TEAM_ROSTER_LEAGUES.has(gateKey) && args.teamA && args.teamB) {
-    const [gateA, gateB] = await Promise.all([
+    [gateA, gateB] = await Promise.all([
       fetchTeamRosterRaw(args.league, args.teamA, env),
       fetchTeamRosterRaw(args.league, args.teamB, env)
     ]);
     if (!gateA || !gateA.players || gateA.players.length === 0 || !gateB || !gateB.players || gateB.players.length === 0) {
       return "CANNOT_VERIFY: The current roster for one or both teams in this matchup could not be pulled from ESPN, so the simulation did not run - without the roster there are no verified player inputs for the Monte Carlo. Do NOT produce a [PICK] tag. Tell the user plainly that you're unable to process this matchup right now because the roster could not be pulled.";
+    }
+  }
+  // KEY-PLAYER NEWS CHECK (Drew's order, 2026-12-31) — after the roster
+  // gate, BEFORE the Monte Carlo loop inside runMatchupSimulationCore.
+  // Identify each team's key player from the gated rosters and search
+  // current news for him (fetchKeyPlayerResearch). A hard-out signal
+  // declines the matchup outright: no pick is better than a pick priced
+  // through a player the news says is not playing. Fail-open: any error
+  // or silence from the feed and the simulation proceeds as before.
+  if (gateA && gateB) {
+    try {
+      const keyNames = [];
+      const pushKey = (k, teamName) => { if (k && k.name && !k.out) keyNames.push({ name: String(k.name).trim(), team: teamName }); };
+      if (KEY_PLAYER_SPORT_PATH[gateKey]) {
+        const [kpA, kpB] = await Promise.all([
+          getKeyPlayerFactor(args.league, gateA, env),
+          getKeyPlayerFactor(args.league, gateB, env)
+        ]);
+        pushKey(kpA, args.teamA);
+        pushKey(kpB, args.teamB);
+      } else if (gateKey === "MLB") {
+        const pitchers = await getMLBProbablePitchers(args.teamA, args.teamB, args.eventDate, env);
+        if (pitchers && pitchers.pitcherA && pitchers.pitcherA.name) keyNames.push({ name: String(pitchers.pitcherA.name).trim(), team: args.teamA });
+        if (pitchers && pitchers.pitcherB && pitchers.pitcherB.name) keyNames.push({ name: String(pitchers.pitcherB.name).trim(), team: args.teamB });
+      } else if (gateKey === "SOCCER") {
+        const stars = await getSoccerStarFactors(env, args.teamA, args.teamB);
+        if (stars && stars.starA && stars.starA.name) keyNames.push({ name: String(stars.starA.name).trim(), team: args.teamA });
+        if (stars && stars.starB && stars.starB.name) keyNames.push({ name: String(stars.starB.name).trim(), team: args.teamB });
+      }
+      if (keyNames.length) {
+        const kp = await fetchKeyPlayerResearch(args.league, keyNames.map((k) => k.name), env);
+        keyPlayerNewsText = kp.text;
+        if (kp.outNames.length) {
+          const named = kp.outNames.map((n) => {
+            const hit = kp.stories.find((s) => s.name === n && s.out);
+            const owner = keyNames.find((k) => k.name === n);
+            return `${n}${owner ? ` (${owner.team})` : ""}${hit ? ` — "${hit.headline}"` : ""}`;
+          }).join("; ");
+          return `CANNOT_VERIFY: Current coverage reports a key player in this matchup is out — ${named} — but the roster data still lists him as available, so the simulation did not run: SAM does not price a game through a key player the current news says is not playing. Do NOT produce a [PICK] tag. Tell the user plainly that you're unable to process this matchup right now because a key player is reported out in current coverage while the roster feed has not caught up.`;
+        }
+      }
+    } catch (err) {
+      console.error("Key-player news check failed:", err.message);
     }
   }
   const rawText = await runMatchupSimulationCore(args, env);
@@ -12287,7 +12445,7 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
         getTeamRoster({ league: args.league, team: args.teamA }, env),
         getTeamRoster({ league: args.league, team: args.teamB }, env)
       ]);
-      return `${research ? `${research}\n\n` : ""}CURRENT ROSTERS (fetched automatically \u2014 only name players listed here):
+      return `${keyPlayerNewsText ? `${keyPlayerNewsText}\n\n` : ""}${research ? `${research}\n\n` : ""}CURRENT ROSTERS (fetched automatically \u2014 only name players listed here):
 ${rosterA}
 
 ${rosterB}
