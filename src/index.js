@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 3:00 PM ET',
+    title: 'CACHE CLEARED — THE FLAGGED GAMES RE-RUN CLEAN',
+    notes: `Drew's order (2027-01-01, after Justice's 2:35 PM flags verified true and the three records were deleted): "Clear the cache and run them properly." The ESPN cache epoch moves to 2027-01-01-c, orphaning every cached ESPN response the worker holds, and the slate re-runs under the roster construction and the widened pool search so the Spurs (Stephon Castle, out for rest) and Clippers (Darius Garland, out, ankle) games price the players actually playing tonight, with replacements determined the standing way. The third flagged game, Texas vs Wake Forest, moved to Saturday, January 2 at 4:00 PM ET on ESPN's feed, so it belongs to tomorrow's slate and generates fresh in tomorrow's run — Ty Clark III has no box scores since November and cannot be in that pool. Nothing else changed: no math, no calibration, no shrinkage, no anchor. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 1:50 PM ET',
     title: 'POOL SEARCH CARRIES THE FULL PICTURE — NOT OUT-ONLY',
     notes: `Drew's correction (2027-01-01, minutes after the widening shipped): "We don't want an out search only." The 1:35 PM build kept only hard-out stories for pool players and dropped everything softer before it reached the writer. That filter is removed: a pool player's top story now rides into the writer's context whatever it carries — questionable, doubtful, game-time decision, a return from injury, form news — with out stories sorted first so a hard out always takes the slot. Only a hard out still ACTS on the pool (marks the player out, prices the replacement); softer news informs the writeup, exactly as it already did for the priced and featured names. The team-scoping stays (a story must name the player's team — that guard is about the right player, not about less information), and the one-story-per-pool-player cap stays so the block remains readable at pool scale. Untouched: everything else in the 1:35 PM entry. Covered by tests/news-search-widening.test.js. Model stays 1.7.2.`,
@@ -7532,7 +7538,7 @@ __name22222222222(getEspnCacheTtlSeconds, "getEspnCacheTtlSeconds");
 // expires on its own TTL) while fresh responses cache under the new
 // keys. The live fetch always uses the real URL — only the cache key
 // changes.
-const ESPN_CACHE_EPOCH = "2027-01-01-b";
+const ESPN_CACHE_EPOCH = "2027-01-01-c";
 function espnCacheKey(url) {
   return new Request(`https://sam-tool-cache.internal/espn/${ESPN_CACHE_EPOCH}/${encodeURIComponent(url)}`, { method: "GET" });
 }

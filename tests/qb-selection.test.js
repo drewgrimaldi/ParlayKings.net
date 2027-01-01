@@ -79,7 +79,7 @@ t("playing gate reuses the shared event-id helper", () => {
   assert(seg.includes("fetchRecentCompletedEventIds(path, teamId, env, count)"), "gate does not use the shared helper");
 });
 t("ESPN cache epoch bumped for the fresh bowl run", () => {
-  assert(src.includes('const ESPN_CACHE_EPOCH = "2027-01-01-b";'), "epoch not bumped");
+  assert(src.includes('const ESPN_CACHE_EPOCH = "2027-01-01-c";'), "epoch not bumped");
 });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
