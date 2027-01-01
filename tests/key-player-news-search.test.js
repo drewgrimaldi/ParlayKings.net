@@ -127,7 +127,7 @@ const coreCall = src.indexOf('runMatchupSimulationCore(args, env)', wrapperStart
 const checkCall = src.indexOf('fetchKeyPlayerResearch(args.league', wrapperStart);
 check('wrapper calls fetchKeyPlayerResearch', checkCall !== -1);
 check('key-player check runs before runMatchupSimulationCore (before the Monte Carlo loop)', checkCall !== -1 && coreCall !== -1 && checkCall < coreCall);
-check('wrapper hands the out names to the core — no decline anywhere', src.slice(wrapperStart, coreCall).includes('args.keyPlayerOutNames = kp.outNames') && !src.includes('CANNOT_VERIFY: Current coverage reports a key player'));
+check('wrapper hands the out names to the core — no decline anywhere', src.slice(wrapperStart, coreCall).includes('args.keyPlayerOutNames = mergeOutNames(args.keyPlayerOutNames, kp.outNames)') && !src.includes('CANNOT_VERIFY: Current coverage reports a key player'));
 check('key-player news block is prepended to the writer context', src.includes('${keyPlayerNewsText ? `${keyPlayerNewsText}'));
 check('MLB key players come from probable pitchers', src.slice(wrapperStart, coreCall).includes('getMLBProbablePitchers(args.teamA, args.teamB, args.eventDate, env)'));
 check('soccer key players come from top scorers', src.slice(wrapperStart, coreCall).includes('getSoccerStarFactors(env, args.teamA, args.teamB)'));

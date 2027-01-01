@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 11:45 AM ET',
+    title: 'FEATURED PLAYERS SEARCHED + OPERATOR OUTS + ESPN CACHE CLEARED',
+    notes: `Drew's orders (2027-01-01, late morning, after the Cotton Bowl failure): the key players were supposed to be searched — running backs included; clear the cache so a rerun cannot bring the same data back; and get a clean rerun on Notre Dame. What happened that morning: the 5:30 AM run-all logged Iowa vs Notre Dame with a writeup that featured Iowa RB Kamari Moulton three times as the Hawkeyes' ground-game engine. Moulton has been out since October (upper-body surgery, season-ending) and was listed OUT on the official College Football Playoff availability report (Dec 30, updated Dec 31, final Jan 1) — but the key-player news search never covered him, because it searched only the player the simulation PRICES, and in football that is the quarterback alone (getKeyPlayerFactor's football branch). ESPN's roster feed listed Moulton with no designation and ESPN's team-injuries feed was empty for both teams, so he also passed the roster gate unmarked and the writer picked him off the bundled roster list over L.J. Phillips Jr., who has started the last six games. Freedom's 6:40 AM writeup scan caught it and the record was deleted before kickoff, leaving the game off the board. THREE CHANGES. (1) FEATURED PLAYERS ARE SEARCHED: new getFeaturedFootballPlayers identifies each football team's featured skill players from the gated roster by current-season usage — the RB with the most carries and the WR/TE with the most receptions — and the wrapper adds them to the key-player news search alongside the QB, so a hard-out signal on a featured back or receiver marks him out of the pool and out of the writer's roster exactly like a QB out (names only; the sim still prices no RB/WR factor, untouched). (2) OPERATOR-CONFIRMED OUTS: run_matchup_simulation accepts a new optional knownOutPlayers array — names the operator verified OUT on an official availability report the live feeds do not carry (the CFP report is the standing example). The wrapper merges them (new mergeOutNames) into keyPlayerOutNames BEFORE the core runs, so each is marked out inside fetchTeamRosterRaw before the pool is built, and an OPERATOR-CONFIRMED OUT block in the writer's context names them as never to be featured as playing. This is the route for outs that exist only on official reports: the operator (Freedom) verifies the names against the report, the worker prices the game without them. (3) ESPN CACHE CLEARED: the worker's ESPN response cache (caches.default, keyed by raw URL) and the league news-feed cache move to a versioned key namespace (new ESPN_CACHE_EPOCH, bumped to 2027-01-01-a; cache keys are now sam-tool-cache.internal URLs carrying the epoch). Every previously cached ESPN response is orphaned by the move — never matched again, expiring on its own TTL — so a rerun fetches live data instead of serving what an earlier run cached. The live fetch URLs are unchanged. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule. Covered by tests/featured-player-search.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2026-12-31 5:15 PM ET',
     title: 'REPLACEMENT DETERMINATION — SEARCHED, RESEARCHED, PRICED IN',
     notes: `Drew's order (2026-12-31, ~4:44 PM ET): "If the key player is OUT then the replacement needs to be searched and researched and then priced into the monte carlo simulations" — and the day's standard, after the Zion Williamson pick had to be deleted in the afternoon (writeup priced him as the Pelicans' engine hours after he was ruled out): the corrupted games cannot happen again. The key-player news search shipped earlier today priced the out player OUT of the pool and let the usage selection surface a fill-in, but nobody ever determined who the replacement actually was, researched him, or recorded the swap. Now the replacement is determined explicitly, per league, before the Monte Carlo runs. SEARCHED: the wrapper (runMatchupSimulation) also mines the same out stories for a named fill-in (new extractReplacementName — "starts in his place", "will start", "gets the nod", "takes over") and verifies the name against the team's real gated roster before the core may use it (new args.keyPlayerOutByTeam and args.keyPlayerReplacements); an unverified name is dropped, never priced. RESEARCHED AND PRICED IN: in the core, each team whose key player is out gets its replacement priced in his place — the coverage-named replacement first, factored on his own current-season numbers through the identical key-player math (new getSpecificKeyPlayerFactor); the usage leader at the role in the available pool second; the swap is recorded and printed in the sim output (new formatReplacementLine) so the writer features the man actually playing. NHL: the probable/confirmed goalie is now priced only when he is actually available — news-out, dropped by the availability pool (Out/IR), or marked out on his pool entry all route to the usage-leader fill-in with the swap recorded (the old code priced the confirmed goalie whenever his roster entry could not be found in the pool, and priced NO goalie when his entry read out); no fill-in determinable declines the matchup. MLB: a news-out probable starter gets a determined rotation replacement (new getMlbRotationReplacement — the available arm with the most starts and a usable starter ERA line, researched on his own numbers), priced at half starter weight; no qualifying arm keeps the honest unlisted/uncertain treatment. Soccer: the scorer resolution now keeps each club's ranked top-3 scorer list, and an out top scorer (news or availability pool) is replaced by the next available scorer on his own club, priced on his own goals/game. DECLINE RULE: when no replacement can be determined for a factored role (football QB, basketball scoring slot, NHL goalie), the matchup returns CANNOT_VERIFY before any trial runs — pricing a game on the wrong player is the corruption this layer ends; Drew noted the same-day declines this replaces were the honest outcome when a lineup could not be verified. fetchTeamRosterRaw now also returns removedPlayers (who the pool dropped in that call). Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule (Out/IR dropped, Questionable/Day-To-Day stay). Covered by tests/replacement-determination.test.js (27 checks) and updated pins in tests/key-player-news-search.test.js (49 checks); full suite 86 of 87 files green — the one failure is the pre-existing tests/single-model.test.js stale Gemini-shape pins, unchanged. Model stays 1.7.2.`,
@@ -2551,6 +2557,7 @@ var TOOLS_OPENAI = [
           teamA: { type: "string", description: "First team, fighter, or driver name" },
           teamB: { type: "string", description: "Second team, fighter, or driver name" },
           eventDate: { type: "string", description: "REQUIRED whenever you already have it: the exact ISO_DATE (YYYY-MM-DD) from get_game_schedule for THIS specific game. Critical for MLB especially \u2014 teams often play multi-game series against the same opponent on consecutive days, each with a different starting pitcher, so without this the tool can silently grab the wrong day's game and the wrong probable pitcher. Also disambiguates two teams that play each other more than once in a season (e.g. divisional rematches) in any sport." },
+          knownOutPlayers: { type: "array", items: { type: "string" }, description: "OPTIONAL. Operator-supplied list of player names confirmed OUT for this game from an official availability or injury report that the live feeds do not carry (for example a College Football Playoff availability report). Pass every name through EXACTLY as the operator gave it for this game: each named player is marked out before the simulation's player pool is built, so he is priced out of the game and never named in the writeup as playing. Only pass names the operator explicitly gave you for this specific game — never invent or carry names over from another game." },
           powerA: { type: "number", description: "UFC/NASCAR/Bowling/Horse Racing/Darts/Tennis/WTA/ITF fallback only, if real stats were unavailable: your 0-100 power rating for teamA" },
           powerB: { type: "number", description: "UFC/NASCAR/Bowling/Horse Racing/Darts/Tennis/WTA/ITF fallback only, if real stats were unavailable: your 0-100 power rating for teamB" }
         },
@@ -7264,9 +7271,21 @@ __name22222222(getEspnCacheTtlSeconds, "getEspnCacheTtlSeconds");
 __name222222222(getEspnCacheTtlSeconds, "getEspnCacheTtlSeconds");
 __name2222222222(getEspnCacheTtlSeconds, "getEspnCacheTtlSeconds");
 __name22222222222(getEspnCacheTtlSeconds, "getEspnCacheTtlSeconds");
+// ESPN CACHE EPOCH (Drew's order, 2027-01-01: "clear the cache so we can
+// get a clear rerun"). caches.default entries are keyed by the raw ESPN
+// URL and cannot be purged from outside the worker, so the cache is
+// cleared by moving the key namespace: bump ESPN_CACHE_EPOCH and every
+// previously cached ESPN response is orphaned (never matched again; it
+// expires on its own TTL) while fresh responses cache under the new
+// keys. The live fetch always uses the real URL — only the cache key
+// changes.
+const ESPN_CACHE_EPOCH = "2027-01-01-a";
+function espnCacheKey(url) {
+  return new Request(`https://sam-tool-cache.internal/espn/${ESPN_CACHE_EPOCH}/${encodeURIComponent(url)}`, { method: "GET" });
+}
 async function getEspnCached(url) {
   try {
-    const cached = await caches.default.match(new Request(url, { method: "GET" }));
+    const cached = await caches.default.match(espnCacheKey(url));
     return cached || null;
   } catch (err) {
     return null;
@@ -7292,7 +7311,7 @@ async function putEspnCached(url, response) {
     const headers = new Headers(toCache.headers);
     headers.set("Cache-Control", `public, max-age=${ttl}`);
     const cachedResponse = new Response(toCache.body, { status: toCache.status, statusText: toCache.statusText, headers });
-    await caches.default.put(new Request(url, { method: "GET" }), cachedResponse);
+    await caches.default.put(espnCacheKey(url), cachedResponse);
   } catch (err) {
     console.error(`ESPN cache put failed for ${url}: ${err.message}`);
   }
@@ -12008,6 +12027,61 @@ async function getSpecificKeyPlayerFactor(league, rosterData, playerName, env = 
   return factor;
 }
 __name(getSpecificKeyPlayerFactor, "getSpecificKeyPlayerFactor");
+function mergeOutNames(existing, extra) {
+  // Pure (testable): union of two out-name lists — trimmed, de-duplicated
+  // case-insensitively, order-stable (existing names first).
+  const seen = new Set();
+  const out = [];
+  for (const list of [existing, extra]) {
+    for (const n of Array.isArray(list) ? list : []) {
+      const name = String(n || "").trim();
+      const k = name.toLowerCase();
+      if (name && !seen.has(k)) { seen.add(k); out.push(name); }
+    }
+  }
+  return out;
+}
+async function getFeaturedFootballPlayers(league, rosterData, env = null) {
+  // FEATURED-PLAYER SEARCH SCOPE (Drew's order, 2027-01-01: "The key
+  // players were supposed to be searched" — running backs included).
+  // The key-player news search covered only the player the simulation
+  // PRICES; in football that is the quarterback alone. But the writeup
+  // features more players than the sim prices — the lead running back
+  // and the top pass catcher are named in every football writeup — and
+  // on 2027-01-01 the Cotton Bowl writeup featured Iowa RB Kamari
+  // Moulton, out since October, because no search ever covered a
+  // running back. This helper identifies the featured skill players
+  // from the gated roster by current-season usage (the RB with the
+  // most carries; the WR/TE with the most receptions) so the wrapper
+  // can search them alongside the QB. Names only — no factor is
+  // computed (the sim prices no RB/WR factor); the news search and
+  // the out-mark path do the work. Fail-open: an error returns
+  // whatever was found, never blocks the simulation.
+  const key = normalizeLeague(league);
+  if (key !== "NFL" && key !== "CFB") return [];
+  const sportPath = KEY_PLAYER_SPORT_PATH[key];
+  if (!sportPath || !rosterData || !Array.isArray(rosterData.players)) return [];
+  const groups = [
+    { positions: ["RB"], usageStatName: "rushingAttempts", minUsage: 20 },
+    { positions: ["WR", "TE"], usageStatName: "receptions", minUsage: 15 }
+  ];
+  const names = [];
+  try {
+    for (const g of groups) {
+      const candidates = rosterData.players.filter((p) => g.positions.includes(p.position?.abbreviation || "") && !isPlayerOut(p)).slice(0, 6);
+      let best = null;
+      for (const p of candidates) {
+        const stats = await fetchAthleteOverviewStats(sportPath, p.id, [g.usageStatName], [g.usageStatName], env);
+        const usage = stats ? (stats[g.usageStatName] || 0) : 0;
+        if (usage >= g.minUsage && (!best || usage > best.usage)) best = { name: String(p.fullName || p.displayName || "").trim(), usage };
+      }
+      if (best && best.name) names.push(best.name);
+    }
+  } catch (err) {
+    console.error("Featured football player lookup failed:", err.message);
+  }
+  return names;
+}
 __name(getKeyPlayerFactor, "getKeyPlayerFactor");
 __name2(getKeyPlayerFactor, "getKeyPlayerFactor");
 __name22(getKeyPlayerFactor, "getKeyPlayerFactor");
@@ -12174,7 +12248,7 @@ function formatTopStories(stories) {
 }
 async function fetchEspnLeagueNewsArticles(path, env = {}) {
   let data = null;
-  const cacheUrl = `https://sam-tool-cache.internal/espn-news/${encodeURIComponent(path)}`;
+  const cacheUrl = `https://sam-tool-cache.internal/espn-news/${ESPN_CACHE_EPOCH}/${encodeURIComponent(path)}`;
   if (typeof caches !== "undefined" && caches.default) {
     try {
       const hit = await caches.default.match(new Request(cacheUrl));
@@ -12414,6 +12488,16 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
   // the writeup.
   const gateKey = normalizeLeague(args.league);
   let keyPlayerNewsText = "";
+  // OPERATOR-CONFIRMED OUTS (Drew's order, 2027-01-01): names the
+  // operator verified OUT on an official availability report the live
+  // feeds do not carry (the CFP availability report listed Iowa's
+  // Kamari Moulton out while every ESPN feed the worker reads carried
+  // nothing on him). Merged into keyPlayerOutNames BEFORE the core
+  // runs, so each named player is marked out inside fetchTeamRosterRaw
+  // before the pool is built — priced out of the game, and marked
+  // NOT PLAYING on the roster the writer sees.
+  const operatorOutNames = mergeOutNames([], Array.isArray(args.knownOutPlayers) ? args.knownOutPlayers : []);
+  if (operatorOutNames.length) args.keyPlayerOutNames = mergeOutNames(args.keyPlayerOutNames, operatorOutNames);
   let gateA = null, gateB = null;
   if (TEAM_ROSTER_LEAGUES.has(gateKey) && args.teamA && args.teamB) {
     [gateA, gateB] = await Promise.all([
@@ -12447,6 +12531,16 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
         ]);
         pushKey(kpA, args.teamA);
         pushKey(kpB, args.teamB);
+        if (gateKey === "NFL" || gateKey === "CFB") {
+          // FEATURED SKILL PLAYERS (Drew's order, 2027-01-01): the QB
+          // above is the only player the sim prices, but the writeup
+          // features the lead RB and the top pass catcher too — they
+          // are key players and are searched too.
+          const featA = await getFeaturedFootballPlayers(args.league, gateA, env);
+          const featB = await getFeaturedFootballPlayers(args.league, gateB, env);
+          for (const n of featA) keyNames.push({ name: n, team: args.teamA });
+          for (const n of featB) keyNames.push({ name: n, team: args.teamB });
+        }
       } else if (gateKey === "MLB") {
         const pitchers = await getMLBProbablePitchers(args.teamA, args.teamB, args.eventDate, env);
         if (pitchers && pitchers.pitcherA && pitchers.pitcherA.name) keyNames.push({ name: String(pitchers.pitcherA.name).trim(), team: args.teamA });
@@ -12459,15 +12553,15 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
       if (keyNames.length) {
         const kp = await fetchKeyPlayerResearch(args.league, keyNames.map((k) => k.name), env);
         keyPlayerNewsText = kp.text;
-        if (kp.outNames.length) {
-          args.keyPlayerOutNames = kp.outNames;
+        args.keyPlayerOutNames = mergeOutNames(args.keyPlayerOutNames, kp.outNames);
+        if (args.keyPlayerOutNames.length) {
           // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): hand
           // the core the out key player PER TEAM, plus any replacement
           // the coverage named — verified here against the team's real
           // gated roster (the candidate must be on the roster and must
           // not be the out player himself) before the core may price
           // him in. An unverified name is dropped, never priced.
-          const outLower = new Set(kp.outNames.map((n) => String(n).trim().toLowerCase()));
+          const outLower = new Set(args.keyPlayerOutNames.map((n) => String(n).trim().toLowerCase()));
           const byTeam = {};
           const mentions = kp.replacementMentions || {};
           const verified = {};
@@ -12489,6 +12583,10 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
     } catch (err) {
       console.error("Key-player news check failed:", err.message);
     }
+  }
+  if (operatorOutNames.length) {
+    const note = `OPERATOR-CONFIRMED OUT (verified by the operator against the official availability report for this game — each player below is OUT, was removed from the simulation's player pool before the Monte Carlo ran, and must never be named in the writeup as playing):\n${operatorOutNames.map((n) => `- ${n}: OUT`).join("\n")}`;
+    keyPlayerNewsText = keyPlayerNewsText ? `${note}\n\n${keyPlayerNewsText}` : note;
   }
   const rawText = await runMatchupSimulationCore(args, env);
   const key = normalizeLeague(args.league);
