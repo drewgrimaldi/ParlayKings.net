@@ -38,9 +38,16 @@ check('pool out story without team mention is excluded', s.length === 0);
 s = selectKeyPlayerStories([story("Zion Williamson ruled out for Pelicans' game against the Lakers")], ['Zion Williamson'], 2, poolOpts);
 check('pool out story with team mention is included', s.length === 1 && s[0].out === true);
 
-// 3. Pool player, softer story with team mention -> excluded (out-only at pool scale)
+// 3. Pool player, softer story with team mention -> INCLUDED (Drew's correction: not out-only)
 s = selectKeyPlayerStories([story('Pelicans list Zion Williamson as questionable for Friday')], ['Zion Williamson'], 2, poolOpts);
-check('pool questionable story is excluded', s.length === 0);
+check('pool questionable story rides into context', s.length === 1 && s[0].out === false);
+
+// 3b. Pool player, one out + one softer story -> the out story takes the single slot
+s = selectKeyPlayerStories([
+  story('Pelicans list Zion Williamson as questionable for Friday', '', '2027-01-01T11:00:00Z'),
+  story("Zion Williamson ruled out for Pelicans' game against the Lakers", '', '2027-01-01T09:00:00Z'),
+], ['Zion Williamson'], 2, poolOpts);
+check('pool slot goes to the out story', s.length === 1 && s[0].out === true);
 
 // 4. Pool player, two out stories -> capped at one
 s = selectKeyPlayerStories([

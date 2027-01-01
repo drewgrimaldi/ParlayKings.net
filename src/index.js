@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 1:50 PM ET',
+    title: 'POOL SEARCH CARRIES THE FULL PICTURE — NOT OUT-ONLY',
+    notes: `Drew's correction (2027-01-01, minutes after the widening shipped): "We don't want an out search only." The 1:35 PM build kept only hard-out stories for pool players and dropped everything softer before it reached the writer. That filter is removed: a pool player's top story now rides into the writer's context whatever it carries — questionable, doubtful, game-time decision, a return from injury, form news — with out stories sorted first so a hard out always takes the slot. Only a hard out still ACTS on the pool (marks the player out, prices the replacement); softer news informs the writeup, exactly as it already did for the priced and featured names. The team-scoping stays (a story must name the player's team — that guard is about the right player, not about less information), and the one-story-per-pool-player cap stays so the block remains readable at pool scale. Untouched: everything else in the 1:35 PM entry. Covered by tests/news-search-widening.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 1:35 PM ET',
     title: 'NEWS SEARCH WIDENED TO THE WHOLE PLAYING POOL',
     notes: `Drew's question (2027-01-01): with the roster constructed from who is playing, does the key-player news search still need to be as narrow — or would general team knowledge help more? His call: "whatever is more helpful." Freedom's answer, shipped here: both widenings at once. WHAT CHANGED: the wrapper now adds EVERY player in both constructed pools to the news search (previously only the priced player, plus — since this morning — football's featured RB and top pass catcher, plus MLB probables and soccer stars). The search's remaining job is the one class the construction cannot see: the player who played all week and is out tonight (Zion Williamson played December 30 and was ruled out the next afternoon; his participation evidence says playing). A hard-out story naming any pool player now marks him out of the pool before the Monte Carlo, with the same replacement determination as a priced player's out. PROTECTIONS AT POOL SCALE: a league feed covers every team, and the same full name can belong to another club's player, so a pool player's hit counts only when the story also names his team (new teamMentionTokens: full name, nickname, leading place name); and pool stories are OUT-ONLY — a softer story (questionable, game-time decision) about a pool player never reaches the writer's context, so widening the net does not flood the writeup. The priced/featured/probable/star names keep the original behavior exactly, questionable stories included. Soccer's gate rosters widen its search the same way. Fail-open throughout, as before: no feed, no story, no action. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the construction. Covered by tests/news-search-widening.test.js. Model stays 1.7.2.`,
@@ -12676,10 +12682,15 @@ function selectKeyPlayerStories(articles, names, perPlayerLimit = 2, optsIn) {
     }
     hits.sort((x, y) => (Number(y.out) - Number(x.out)) || (y.when - x.when));
     if (isPool) {
-      // POOL-WIDE SEARCH (Drew's order, 2027-01-01): a pool player's
-      // story counts only when it reports him OUT — anything softer is
-      // noise at pool scale, and the writer's context stays clean.
-      out.push(...hits.filter((h) => h.out).slice(0, 1));
+      // POOL-WIDE SEARCH (Drew's orders, 2027-01-01): NOT out-only —
+      // Drew corrected the first build within the hour ("We don't want
+      // an out search only"). A pool player's top story rides into the
+      // writer's context whatever it carries — questionable, game-time
+      // decision, a return, form news — sorted out-first so a hard out
+      // always wins the slot. One story per pool player keeps the
+      // block readable at pool scale; only a hard out acts on the
+      // pool itself.
+      out.push(...hits.slice(0, 1));
     } else {
       out.push(...hits.slice(0, perPlayerLimit));
     }
@@ -12877,12 +12888,13 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
       // class it still has to catch is the player who played all week
       // and is out tonight (Zion Williamson, 2026-12-31: played
       // December 30, ruled out the next afternoon — participation
-      // evidence cannot see him). Pool hits are team-scoped and
-      // out-only inside selectKeyPlayerStories, so a same-named player
-      // on another club cannot mark this team's man out, and softer
-      // stories about pool players never reach the writer's context.
-      // The priced/featured/probable/star names above keep the
-      // original behavior, questionable stories included.
+      // evidence cannot see him). Pool hits are team-scoped inside
+      // selectKeyPlayerStories, so a same-named player on another
+      // club cannot mark this team's man out. Pool stories are NOT
+      // out-only (Drew's correction, 2027-01-01): the top story per
+      // pool player rides into the writer's context whatever it
+      // carries. The priced/featured/probable/star names above keep
+      // the original behavior, two stories included.
       const seenKey = new Set(keyNames.map((k) => k.name.toLowerCase()));
       const poolNames = new Set();
       const teamTokensByName = {};
