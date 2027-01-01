@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 1:10 PM ET',
+    title: 'ROSTER CONSTRUCTED FROM WHO IS PLAYING — NOT A FILTER',
+    notes: `Drew's order, restated 2027-01-01 12:34 PM ET, verbatim: "Every sport that has a roster needs to be on the active playing roster for that game. Not a filter that filters out players. We just want a roster of exactly who is playing in the game." The 12:05 PM build shipped a FILTER — the full ESPN roster with non-participants marked Out — and was reported as his order. It was not. This build replaces it with the construction he ordered. HOW IT WORKS NOW: inside fetchTeamRosterRaw (the single source every consumer reads — simulation pool, key-player selection, skill factors, bundled rosters, writeups), for NFL, CFB, NBA, WNBA, CBB, NHL and MLB the pool is BUILT by the new buildPlayingPool: a player is in the pool only if his athlete id is in the playing evidence — the set of players who recorded a statistic in the team's last three completed games' box scores (MLB: last six, so a full turn of the pitching rotation is inside the evidence). Nobody outside that set exists for the Monte Carlo. FAIL-CLOSED, replacing the gate's fail-open: if the playing evidence cannot be fetched or comes back empty, fetchTeamRosterRaw returns null and the game declines — no roster, no simulation (the standing 2026-11-28 rule) — instead of falling back to the full roster. Designations still apply on top of the constructed pool: a participant carrying an Out or Injured Reserve designation, or named out by the news search or the operator, is dropped, and removedPlayers now reports everyone on the fetched roster who is not in the final pool, so the replacement machinery sees a factored player who vanished. NHL GOALIE: the confirmed starting goalie is priced on the confirmed factor fetched by athlete id from the league's probables announcement even when he is outside the three-game window — absence from the constructed pool no longer marks him unavailable (Laurent Brossoit, 2027-01-01: confirmed for Anaheim, priced wrong twice because he is not on ESPN's roster endpoint at all); news-out and designation-out still swap or decline as before. MLB's probable pitcher already comes from the scoreboard probables payload, not the pool, and is unaffected; the rotation-replacement search now draws from the constructed pool. SOCCER NOT COVERED, stated plainly: this worker carries a single soccer path (eng.1) and its priced stars come from football-data.org scorer lists, which carry no ESPN athlete ids — there is no ESPN roster pool in the soccer sim to construct. Team news, the replacement layer, and the morning scans remain soccer's nets, as before. KNOWN TRADEOFFS, accepted in Drew's direction: a player returning from a three-game-plus absence for this game is not in the constructed pool (the replacement machinery prices his fill-in); a team with no completed games yet declines; a skill player who appeared without recording a statistic three games running falls out (rare inside a three-game window). Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor. Covered by tests/roster-construction.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 12:25 PM ET',
     title: 'QB PRICED FROM THE BOX SCORE — USAGE NUMBERS FIXED, CACHE CLEARED',
     notes: `Drew's order, 2027-01-01: run the bowl games fresh and make sure the cache does not corrupt them. Tracing the rerun's Peach and Rose Bowl writeups found the priced-quarterback selection broken at the data layer, in two places. (1) USAGE NUMBERS: ESPN athlete-overview payloads for college football label their splits by season year ("2026", "2025"), not "Regular Season". fetchAthleteOverviewStats reads usage stats (passing attempts, rushing attempts, games played) from the "Regular Season" split only, so for every CFB athlete the usage number silently came back null — the minimum-usage gate never fired, the QB pool sorted by raw rating alone, and micro-sample backups outranked starters: Hezekiah Millender (1 attempt, listed as a Georgia QB though he is a receiver) priced over Gunner Stockton, Gannon Jones (3 attempts, 426.2 rating) over Gio Lopez (316 attempts), KJ Lacey (13 attempts) over Arch Manning (415). The strict lookup now falls back to the newest year-labeled split when no "Regular Season" split exists; payloads that do carry "Regular Season" are unchanged. This restores real usage numbers everywhere the strict read is used — QB selection, the featured-player search, and the skill factors. (2) THE BOX-SCORE QUARTERBACK: ESPN's Georgia roster payload does not contain Gunner Stockton at all, so no roster-based selection could ever price him. When no roster quarterback clears the minimum-usage bar, getKeyPlayerFactor now prices the quarterback who actually threw the passes in the team's last three box scores (attempts summed across those games via the new fetchBoxscorePassingLeader), on his own current-season overview numbers, and only if he clears the same usage bar; otherwise the roster pool stands. Verified against live data before shipping: Georgia's latest box score lists Gunner Stockton 20/25 passing; he is the passing leader across the last three. (3) CACHE: ESPN_CACHE_EPOCH moved to 2027-01-01-b, orphaning every ESPN response cached under the morning's namespace, so the bowl rerun fetches live. The playing-roster gate's box-score fetches were already uncached. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the playing-roster gate. Covered by tests/qb-selection.test.js. Model stays 1.7.2.`,
@@ -3612,8 +3618,35 @@ function applyPlayingGate(pool, playingIds, leagueKey) {
   }
   return pool;
 }
-async function fetchRecentCompletedEventIds(path, teamId, env = null) {
-  // The team's last three completed event ids, newest first. The plain
+var CONSTRUCTED_ROSTER_LEAGUES = { NFL: true, CFB: true, NBA: true, WNBA: true, CBB: true, NHL: true, MLB: true };
+function buildPlayingPool(pool, playingIds) {
+  // Pure (testable): CONSTRUCT the playing roster (Drew's order,
+  // restated 2027-01-01 12:34 PM ET) — the pool IS the players who
+  // appeared in the team's recent games, nobody else. Membership is
+  // positive only; this is not the full roster with an out-list
+  // applied. Returns null when the playing evidence is missing or
+  // empty: no evidence, no roster, no simulation.
+  if (!Array.isArray(pool) || !playingIds || !playingIds.size) return null;
+  return pool.filter((p) => p && playingIds.has(String(p.id)));
+}
+function extractSummaryRosterIds(summaryData, teamId) {
+  // Pure (testable): athlete ids on one team's game roster in a game
+  // summary's rosters section — the soccer summary shape (its boxscore
+  // carries no player list). Starters and substitutes rostered for
+  // that game.
+  const ids = new Set();
+  const rosters = (summaryData && summaryData.rosters) || [];
+  for (const entry of rosters) {
+    if (!entry || String(entry.team?.id) !== String(teamId)) continue;
+    for (const r of entry.roster || []) {
+      const id = r && r.athlete && r.athlete.id;
+      if (id != null) ids.add(String(id));
+    }
+  }
+  return ids;
+}
+async function fetchRecentCompletedEventIds(path, teamId, env = null, count = 3) {
+  // The team's last `count` completed event ids, newest first. The plain
   // schedule call returns only the current season segment, so when it
   // yields fewer than three completed games the regular-season (2) and
   // postseason (3) segments are merged in.
@@ -3621,13 +3654,13 @@ async function fetchRecentCompletedEventIds(path, teamId, env = null) {
   try {
     const first = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${teamId}/schedule`, {}, { env });
     if (first && first.ok) datas.push(await first.json());
-    let eventIds = recentCompletedEventIdsFromSchedules(datas, 3);
+    let eventIds = recentCompletedEventIdsFromSchedules(datas, count);
     if (eventIds.length < 3) {
       for (const st of ["2", "3"]) {
         const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${teamId}/schedule?seasontype=${st}`, {}, { env });
         if (res && res.ok) datas.push(await res.json());
       }
-      eventIds = recentCompletedEventIdsFromSchedules(datas, 3);
+      eventIds = recentCompletedEventIdsFromSchedules(datas, count);
     }
     return eventIds;
   } catch (err) {
@@ -3693,24 +3726,29 @@ async function fetchBoxscorePassingLeader(path, teamId, env = null) {
     return null;
   }
 }
-async function fetchRecentPlayingIds(path, teamId, env = null) {
-  // PLAYING-ROSTER GATE data (Drew's order, 2027-01-01): the set of
-  // athlete ids who actually appeared for this team in its last three
-  // completed games, taken from those games' own box scores. Returns
-  // null on any failure (fail-open — the gate then does nothing).
+async function fetchRecentPlayingIds(path, teamId, env = null, count = 3) {
+  // PLAYING-EVIDENCE FETCH (Drew's order, 2027-01-01): the set of
+  // athlete ids who actually played for this team in its last `count`
+  // completed games — box-score participants for the box-score sports;
+  // for soccer, whose summaries carry no box-score player list, the
+  // game rosters in the summaries' rosters section. Returns null on
+  // any failure or when no evidence exists — the construction then
+  // declines the game (no evidence, no roster, no simulation).
   try {
-    const eventIds = await fetchRecentCompletedEventIds(path, teamId, env);
+    const eventIds = await fetchRecentCompletedEventIds(path, teamId, env, count);
     if (!eventIds.length) return null;
+    const isSoccer = String(path || "").startsWith("soccer/");
     const playing = new Set();
     for (const eid of eventIds) {
       const sumRes = await fetchEspnWithRetry(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${eid}`, {}, { env, cacheable: false });
       if (!sumRes || !sumRes.ok) continue;
       const sum = await sumRes.json();
-      for (const id of extractBoxscorePlayerIds(sum, teamId)) playing.add(id);
+      const found = isSoccer ? extractSummaryRosterIds(sum, teamId) : extractBoxscorePlayerIds(sum, teamId);
+      for (const id of found) playing.add(id);
     }
     return playing.size ? playing : null;
   } catch (err) {
-    console.error("Playing-roster gate fetch failed:", err.message);
+    console.error("Playing-evidence fetch failed:", err.message);
     return null;
   }
 }
@@ -4340,35 +4378,40 @@ async function fetchTeamRosterRaw(league, team, env = null, newsOutNames = null)
     } catch (err) {
       console.error(`Roster injury attach failed for "${team}" (${league}):`, err.message);
     }
-    // PLAYING-ROSTER GATE (Drew's order, 2027-01-01): the pool the
-    // Monte Carlo runs on is the roster of who is PLAYING. A gated
-    // player who did not appear in any of this team's last three box
-    // scores is not playing in this game — whatever his roster entry
-    // or the injury feed says — and is marked Out here, before the
-    // pool is built, so no consumer (key-player selection, skill
-    // factors, bundled rosters, writeups) can price or name him. This
-    // is the gate that catches the player the injury feed never marks:
-    // on 2027-01-01 ESPN's team-injuries feed was empty for both Cotton
-    // Bowl teams while Iowa's starting back had been out since October,
-    // and the old pool — full roster minus feed-marked outs — kept him.
-    // Fail-open: if the recent box scores cannot be fetched, the pool
-    // behaves exactly as before.
-    if (PLAYING_GATE_LEAGUES[key]) {
-      try {
-        const playingIds = await fetchRecentPlayingIds(path, matched.id, env);
-        if (playingIds) applyPlayingGate(pool, playingIds, key);
-      } catch (err) {
-        console.error(`Playing-roster gate failed for "${team}" (${league}):`, err.message);
-      }
+    // PLAYING-ROSTER CONSTRUCTION (Drew's order, restated 2027-01-01
+    // 12:34 PM ET — this REPLACES the 12:05 PM gate, which was a filter
+    // over the full roster and not what he ordered): the pool is BUILT
+    // from the players who actually played in this team's recent
+    // games. Membership is positive only — a player who is not in the
+    // playing evidence does not exist for the simulation, the
+    // key-player selection, the skill factors, or the writeup. If the
+    // playing evidence cannot be fetched, there is no roster: return
+    // null and the game declines (no roster, no simulation) instead of
+    // falling back to the full roster. Window: last 3 completed games
+    // (MLB: 6, so a full turn of the pitching rotation is inside the
+    // evidence). NHL's confirmed starting goalie is priced from the
+    // league's probables announcement even when he sits outside the
+    // window — see resolveGoalieKey. Soccer is NOT covered: this
+    // worker carries a single soccer path (eng.1) and its priced stars
+    // come from football-data.org scorer lists that carry no ESPN
+    // athlete ids, so there is no roster pool to construct; team news
+    // and the replacement layer remain soccer's nets.
+    let constructedPool = pool;
+    if (CONSTRUCTED_ROSTER_LEAGUES[key]) {
+      const playingIds = await fetchRecentPlayingIds(path, matched.id, env, key === "MLB" ? 6 : 3);
+      constructedPool = buildPlayingPool(pool, playingIds);
+      if (!constructedPool) return null;
     }
-    // REPLACEMENT DETERMINATION (2026-12-31): report who the
-    // availability pool dropped in this call (Out / Injured Reserve,
-    // feed or news-marked) so the core can see a factored player who
-    // vanished from the pool instead of silently pricing past him.
-    const markedPool = applyNewsOutMarks(pool, newsOutNames);
+    // REPLACEMENT DETERMINATION (2026-12-31): report everyone on the
+    // fetched roster who is NOT in the final pool — excluded by the
+    // construction (not in the playing evidence), dropped by a
+    // designation (Out / Injured Reserve), or marked out by news or
+    // the operator — so the core can see a factored player who
+    // vanished instead of silently pricing past him.
+    const markedPool = applyNewsOutMarks(constructedPool, newsOutNames);
     const available = dropUnavailablePlayers(markedPool);
     const availableSet = new Set(available);
-    const removedPlayers = markedPool.filter((p) => !availableSet.has(p)).map((p) => ({
+    const removedPlayers = pool.filter((p) => !availableSet.has(p)).map((p) => ({
       name: p.fullName || p.displayName || "",
       pos: (p.position && (p.position.abbreviation || p.position.name)) || ""
     }));
@@ -11325,9 +11368,15 @@ Infielder bats in the sim (tier 4, Drew's order SS > 1B > 2B/3B): ${teamA} SS ${
           // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): the
           // probable/confirmed starter is priced ONLY when he is
           // actually available. He is unavailable when current news
-          // reports him out, when the availability pool dropped him
-          // (Out / Injured Reserve — he is simply absent from the
-          // fetched pool), or when his pool entry itself reads out.
+          // reports him out or when his pool entry itself reads out.
+          // CONSTRUCTION NOTE (2027-01-01): absence from the pool no
+          // longer makes him unavailable — the constructed pool holds
+          // only the last three games' participants, and a confirmed
+          // starter who sat those games (Laurent Brossoit, 2027-01-01:
+          // confirmed for Anaheim, not even on ESPN's roster endpoint)
+          // is priced on the confirmed factor above, which is fetched
+          // by athlete id from the probables announcement — tonight's
+          // playing evidence outranks the three-game window.
           // An unavailable starter is replaced by the usage leader
           // among the goalies actually available, and the swap is
           // recorded. No fill-in determinable: the caller declines
@@ -11336,7 +11385,7 @@ Infielder bats in the sim (tier 4, Drew's order SS > 1B > 2B/3B): ${teamA} SS ${
           const poolPlayers = rosterData && Array.isArray(rosterData.players) ? rosterData.players : null;
           const inPool = poolPlayers ? poolPlayers.find((p) => String(p.id) === String(goalie.id)) : null;
           const newsOut = Array.isArray(keyPlayerOutNames) && keyPlayerOutNames.some((n) => String(n || "").trim().toLowerCase() === String(confirmed.name || "").trim().toLowerCase());
-          const unavailable = newsOut || (poolPlayers && poolPlayers.length > 0 && !inPool) || (inPool && isPlayerOut(inPool));
+          const unavailable = newsOut || (inPool && isPlayerOut(inPool));
           if (unavailable) {
             const fillIn = rosterData ? await getKeyPlayerFactor(league, rosterData, env) : null;
             if (fillIn && !fillIn.out) { fillIn.source = "usage-leader"; fillIn.replacedOutName = confirmed.name; return fillIn; }

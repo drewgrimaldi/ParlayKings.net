@@ -71,9 +71,9 @@ check('fail-open: null or empty playing set marks nothing', !isPlayerOut(noopPoo
 check('gate leagues constant present', src.includes('PLAYING_GATE_LEAGUES'));
 check('fetchRecentPlayingIds defined', src.includes('async function fetchRecentPlayingIds('));
 check('gate fetches box scores via summary endpoint', src.includes('/summary?event=${eid}'));
-check('gate wired inside fetchTeamRosterRaw before the pool drop',
-  src.indexOf('applyPlayingGate(pool, playingIds, key)') > src.indexOf('async function fetchTeamRosterRaw(') &&
-  src.indexOf('applyPlayingGate(pool, playingIds, key)') < src.indexOf('const markedPool = applyNewsOutMarks(pool, newsOutNames);'));
+check('construction wired inside fetchTeamRosterRaw before the pool drop',
+  src.indexOf('constructedPool = buildPlayingPool(pool, playingIds);') > src.indexOf('async function fetchTeamRosterRaw(') &&
+  src.indexOf('constructedPool = buildPlayingPool(pool, playingIds);') < src.indexOf('const markedPool = applyNewsOutMarks(constructedPool, newsOutNames);'));
 
 console.log(`playing-roster-gate: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

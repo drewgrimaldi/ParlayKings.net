@@ -133,7 +133,7 @@ check('MLB key players come from probable pitchers', src.slice(wrapperStart, cor
 check('soccer key players come from top scorers', src.slice(wrapperStart, coreCall).includes('getSoccerStarFactors(env, args.teamA, args.teamB)'));
 check('roster-gate rosters feed the key-player selection', src.slice(wrapperStart, coreCall).includes('getKeyPlayerFactor(args.league, gateA, env)'));
 check('core prices the marked pool at all four branch roster fetches', (src.match(/fetchTeamRosterRaw\(league, teamA, env, keyPlayerOutNames\)/g) || []).length === 4);
-check('fetchTeamRosterRaw marks before it drops', src.includes('const markedPool = applyNewsOutMarks(pool, newsOutNames)') && src.indexOf('applyNewsOutMarks(pool, newsOutNames)') < src.indexOf('dropUnavailablePlayers(markedPool)'));
+check('fetchTeamRosterRaw marks before it drops', src.includes('const markedPool = applyNewsOutMarks(constructedPool, newsOutNames)') && src.indexOf('applyNewsOutMarks(constructedPool, newsOutNames)') < src.indexOf('dropUnavailablePlayers(markedPool)'));
 check('writer rosters exclude the out player too', src.includes('getTeamRoster({ league: args.league, team: args.teamA, newsOutNames: args.keyPlayerOutNames }, env)'));
 check('news-out probable MLB starter is nulled and a rotation replacement is determined', src.includes('mlbOutA = pitchers.pitcherA.name; pitchers.pitcherA = null') && src.includes('getMlbRotationReplacement(teamA, env, keyPlayerOutNames)'));
 check('out probable NHL starter falls back to the fill-in and records the swap', src.includes('fillIn.replacedOutName = confirmed.name'));

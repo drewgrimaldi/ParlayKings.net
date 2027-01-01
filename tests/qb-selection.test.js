@@ -76,7 +76,7 @@ t("QB factor falls back to the box-score leader below the usage bar", () => {
 t("playing gate reuses the shared event-id helper", () => {
   const at = src.indexOf("async function fetchRecentPlayingIds(");
   const seg = src.slice(at, at + 1600);
-  assert(seg.includes("fetchRecentCompletedEventIds(path, teamId, env)"), "gate does not use the shared helper");
+  assert(seg.includes("fetchRecentCompletedEventIds(path, teamId, env, count)"), "gate does not use the shared helper");
 });
 t("ESPN cache epoch bumped for the fresh bowl run", () => {
   assert(src.includes('const ESPN_CACHE_EPOCH = "2027-01-01-b";'), "epoch not bumped");
