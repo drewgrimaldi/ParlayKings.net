@@ -34,15 +34,16 @@ check('tolerates junk payloads', JSON.stringify(recentIds([null, {}, { events: n
 const extractIds = eval('(' + extractFn('extractBoxscorePlayerIds') + ')');
 const summary = { boxscore: { players: [
   { team: { id: '2294' }, statistics: [
-    { athletes: [{ athlete: { id: '5089314' } }, { athlete: { id: '5155048' } }] },
-    { athletes: [{ athlete: { id: '111' } }] },
+    { athletes: [{ athlete: { id: '5089314' }, stats: ['12', '3'] }, { athlete: { id: '5155048' }, stats: ['7', '1'] }] },
+    { athletes: [{ athlete: { id: '111' }, stats: ['2'] }, { athlete: { id: '777' }, stats: [] }] },
   ] },
   { team: { id: '2633' }, statistics: [
-    { athletes: [{ athlete: { id: '999' } }] },
+    { athletes: [{ athlete: { id: '999' }, stats: ['9'] }] },
   ] },
 ] } };
 const ids = extractIds(summary, '2294');
 check('collects only the target team', ids.has('5089314') && ids.has('5155048') && ids.has('111') && !ids.has('999'));
+check('a DNP listing (empty stat line) does NOT count as playing', !ids.has('777'));
 check('empty on junk', extractIds(null, '2294').size === 0 && extractIds({}, '2294').size === 0);
 
 // --- applyPlayingGate ---

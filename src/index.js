@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 6:15 PM ET',
+    title: 'EVERY KEY PLAYER SEARCHED ON THE WEB BEFORE THE SIM — DNP LISTINGS NO LONGER COUNT AS PLAYING',
+    notes: `Drew's orders (2027-01-01, late afternoon): "I want you to fucking fix it, so no out players show up in my fucking write-ups... A simple Google search on the fucking players will tell you if they're out or not" — and, when Freedom answered with another monitoring pass: "Has nothing to do with anybody watching or checking. This can't fucking happen." So this fix lives in the generation path, before the Monte Carlo, not in any watcher. TWO CHANGES. (1) DNP LISTINGS NO LONGER COUNT AS PLAYING: extractBoxscorePlayerIds now counts an athlete only when his stat line is non-empty. Proven on the day's third Drake failure: ESPN's college box scores list Shon Tupuola (out indefinitely, last played Nov 13) in the athletes array of all three recent Murray State box scores with stats: [] — exactly 14 teammates per game recorded real statistics and he was the only empty name, so "listed" put an out player into the constructed pool and the writeup three times in one day. Recorded a statistic = played; a listing is not playing. (2) PLAYER WEB AVAILABILITY SEARCH: before the Monte Carlo, the matchup's key players — the player each team is priced through, football's featured RB and top pass catcher, MLB probable pitchers, soccer stars — are searched on the live web (DuckDuckGo result pages, HTML route with a Lite fallback; Bing was tested the same evening and serves degraded bot results to this network, so it is not used). The verdict is Drew's standing information law: a result counts only when it names the player and his team; a hard-out signal (the system's one KEY_PLAYER_OUT_PATTERNS definition plus the web's headline forms — "is out", "out with", "won't return", "expected to miss") counts only when it attaches to him (same clause as his name, or within 40 characters — a teammate's "returned" three clauses away never touches him); he is marked out only when TWO OR MORE independent outlets carry it; and if any attached signal says he is playing, the evidence is mixed and nobody is marked — a doubt, not an out. Marked names merge into the same keyPlayerOutNames the ESPN news search feeds, so the replacement machinery prices the fill-in exactly the same way, and a WEB AVAILABILITY SEARCH block in the writer's context names them as never to be featured. For CBB, every pool name is ALSO matched against the Tip-Off Status injury-notes sheet (one fetch, edge-cached 30 minutes): its OUT rows act like a designation, the same as the ESPN injury feed's — that sheet is what marks Tupuola-class players by name, and it was verified live against today's sheet (Tupuola matched OUT; two playing controls did not). MEASURED SCOPE, stated plainly: the search engine throttles datacenter bursts (empty pages after roughly fifteen rapid searches, measured in live batteries from this network), so the web search covers the key set — the names a writeup is built around — rather than pretending to search all sixty pool players per game and silently failing; the pools are covered by the layers that do scale (designations, the ESPN news search, the construction with the DNP fix, the CBB sheet). Hours-old scratches remain the hardest class: in the build-time batteries Moulton verified OUT on five domains and Clark on four in every run, Garland OUT on two when the engine answered, and Castle sat at one domain because his freshest story rotates in and out of the results — a chance, not a guarantee. Fail-open throughout: a failed, blocked, or empty search changes nothing and never blocks a sim. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the returner rule (conservative, per Drew 2027-01-01). Covered by tests/player-web-search.test.js (12 checks) and the DNP case in tests/playing-roster-gate.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 3:00 PM ET',
     title: 'CACHE CLEARED — THE FLAGGED GAMES RE-RUN CLEAN',
     notes: `Drew's order (2027-01-01, after Justice's 2:35 PM flags verified true and the three records were deleted): "Clear the cache and run them properly." The ESPN cache epoch moves to 2027-01-01-c, orphaning every cached ESPN response the worker holds, and the slate re-runs under the roster construction and the widened pool search so the Spurs (Stephon Castle, out for rest) and Clippers (Darius Garland, out, ankle) games price the players actually playing tonight, with replacements determined the standing way. The third flagged game, Texas vs Wake Forest, moved to Saturday, January 2 at 4:00 PM ET on ESPN's feed, so it belongs to tomorrow's slate and generates fresh in tomorrow's run — Ty Clark III has no box scores since November and cannot be in that pool. Nothing else changed: no math, no calibration, no shrinkage, no anchor. Model stays 1.7.2.`,
@@ -3599,7 +3605,15 @@ function recentCompletedEventIdsFromSchedules(scheduleDatas, count = 3) {
 function extractBoxscorePlayerIds(summaryData, teamId) {
   // Pure (testable): the set of athlete ids that recorded a statistic for
   // this team in one game's box score — the players who actually played
-  // in that game, per the game's own record.
+  // in that game, per the game's own record. An athlete counts ONLY when
+  // his stat line is non-empty: ESPN box scores also LIST players who
+  // dressed but never played (DNP) with an empty stats array, and a
+  // listing is not playing. Proven 2027-01-01 on Murray State: Shon
+  // Tupuola (out indefinitely, last played Nov 13) appeared in the
+  // athletes array of all three recent box scores with stats: [] while
+  // exactly 14 teammates per game recorded real statistics — counting
+  // the listing put an out player in the constructed pool and into the
+  // writeup three times in one day. Recorded a statistic = played.
   const ids = new Set();
   const players = (summaryData && summaryData.boxscore && summaryData.boxscore.players) || [];
   for (const entry of players) {
@@ -3607,7 +3621,7 @@ function extractBoxscorePlayerIds(summaryData, teamId) {
     for (const stat of entry.statistics || []) {
       for (const a of stat.athletes || []) {
         const id = a && a.athlete && a.athlete.id;
-        if (id != null) ids.add(String(id));
+        if (id != null && Array.isArray(a.stats) && a.stats.length > 0) ids.add(String(id));
       }
     }
   }
@@ -12627,6 +12641,389 @@ function keyPlayerOutSignal(text) {
   const t = String(text || "");
   return KEY_PLAYER_OUT_PATTERNS.some((re) => re.test(t));
 }
+// === PLAYER WEB SEARCH (BEGIN) ===
+// PLAYER WEB AVAILABILITY SEARCH (Drew's order, 2027-01-01 evening:
+// "A simple Google search on the fucking players will tell you if
+// they're out or not"). The ESPN league news feed is no longer the
+// only availability source in the generation path. Before the Monte
+// Carlo runs, every player in both constructed pools is searched on
+// the live web (DuckDuckGo result pages — Bing was tested the same
+// evening and serves degraded bot results to this network, so it is
+// not used), the way a person putting a board together by hand
+// would look him up. For college basketball the search results are
+// joined by the Tip-Off Status injury-notes page — the standing
+// public CBB availability sheet — as one synthesized result block.
+// The verdict bar is Drew's standing information law — one source
+// is never enough:
+//   - a result block counts only when it names the player (full
+//     name) and his team;
+//   - a hard-out signal counts only when it attaches to HIM: same
+//     clause as his name, or within 40 characters of it in the same
+//     sentence (a teammate's "returned" three clauses away in a
+//     sentence that also mentions him never touches him);
+//   - he is marked out only when TWO OR MORE independent outlets
+//     (distinct domains) carry that;
+//   - if any attached signal says HE is playing (will play,
+//     expected to play, returns/returned, back in the lineup...),
+//     the evidence is mixed and NOBODY is marked — a doubt, not an
+//     out. Doubts stay doubts; the morning scans rule on them.
+// The out signal is the system's one definition (KEY_PLAYER_OUT_
+// PATTERNS) plus the headline forms the open web actually uses
+// ("is out", "out with", "won't return", "expected to miss").
+// Marked names merge into the same keyPlayerOutNames the news
+// search feeds, so the replacement machinery prices the fill-in
+// exactly the same way. Fail-open throughout: a failed, blocked, or
+// empty search changes nothing. Fetches are paced (the engine
+// throttles bursts into empty pages) with one retry on an empty
+// page, and blocks are edge-cached six hours per player, so
+// re-running the same game the same day does not search him twice.
+// SCOPE, measured not assumed (2027-01-01 live batteries from a
+// datacenter address): the search engine throttles bursts — after
+// roughly fifteen rapid searches it serves empty pages, and a
+// whole-slate pool-wide search would silently fail open for most
+// players while looking like coverage. So the search covers the
+// KEY set: the player each team is priced through, football's
+// featured RB and top pass catcher, MLB probables, soccer stars —
+// the names a writeup is built around, a handful per game. The
+// pools themselves are covered by the layers that do scale: the
+// designation feeds, the ESPN news search, the roster construction
+// with the DNP fix, and (CBB) the Tip-Off Status sheet below.
+// Live proof at build time (real searches): Moulton OUT (5
+// domains) and Clark OUT (4) in every run; Garland OUT (2) when
+// the engine answers; Castle at one domain — his freshest story
+// rotates in and out of the results, so hours-old scratches are a
+// chance for this search, not a guarantee (they remain the class
+// no generation-time source fully covers). Wembanyama / Domon /
+// Carr / Phillips / Harper correctly clear in every run where the
+// engine answered. Tupuola's web coverage is the single Tip-Off
+// sheet — the sheet layer below marks him; the search alone, under
+// the two-source law, would not.
+const WEB_OUT_EXTRA_PATTERNS = [
+  /\bis out\b/i,
+  /\bout with\b/i,
+  /\bout\s*\(/i,
+  /\bout (vs|against|for)\b/i,
+  /\bsits? out\b/i,
+  /\bsat out\b/i,
+  /\bsitting out\b/i,
+  /\bwon't return\b/i,
+  /\bdid not play\b/i,
+  /\bhas not played\b/i,
+  /\bhasn't played\b/i,
+  /\bexpected to miss\b/i
+];
+const WEB_PLAYING_PATTERNS = [
+  /\bwill play\b/i,
+  /\bexpected to play\b/i,
+  /\bset to play\b/i,
+  /\breturns\b/i,
+  /\breturned\b/i,
+  /\bback in the lineup\b/i,
+  /\bin the lineup\b/i,
+  /\bwill be available\b/i,
+  /\bgood to go\b/i,
+  /\bwill suit up\b/i
+];
+function signalRanges(sentence, patterns) {
+  // Pure (testable): every [start, end) range in the sentence that
+  // matches any of the patterns.
+  const ranges = [];
+  for (const re of patterns) {
+    const g = new RegExp(re.source, "gi");
+    let m;
+    while ((m = g.exec(sentence)) !== null) {
+      ranges.push([m.index, m.index + m[0].length]);
+      if (m[0].length === 0) g.lastIndex++;
+    }
+  }
+  return ranges;
+}
+function signalAttaches(sentence, nameRe, patterns) {
+  // Pure (testable): does a signal from `patterns` attach to the
+  // player in this sentence — same clause (split on , and ;) as a
+  // name mention, or within 40 characters of one?
+  const nameRanges = [];
+  const g = new RegExp(nameRe.source, "gi");
+  let m;
+  while ((m = g.exec(sentence)) !== null) {
+    nameRanges.push([m.index, m.index + m[0].length]);
+    if (m[0].length === 0) g.lastIndex++;
+  }
+  if (!nameRanges.length) return false;
+  const clauses = [];
+  let start = 0;
+  for (let i = 0; i <= sentence.length; i++) {
+    if (i === sentence.length || sentence[i] === "," || sentence[i] === ";") {
+      clauses.push([start, i]);
+      start = i + 1;
+    }
+  }
+  const inClause = (r, c) => r[0] >= c[0] && r[1] <= c[1] + 1;
+  for (const sig of signalRanges(sentence, patterns)) {
+    for (const nm of nameRanges) {
+      for (const c of clauses) {
+        if (inClause(sig, c) && inClause(nm, c)) return true;
+      }
+      if (Math.abs(sig[0] - nm[1]) <= 40 || Math.abs(nm[0] - sig[1]) <= 40) return true;
+    }
+  }
+  return false;
+}
+function parseWebSearchResults(html) {
+  // Pure (testable): DuckDuckGo HTML results -> [{title, snippet,
+  // domain}]. Titles and snippets pair by document order.
+  const s = String(html || "");
+  const dec = (t) => String(t || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+  const titles = [];
+  const tre = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  let mm;
+  while ((mm = tre.exec(s)) !== null) titles.push({ href: mm[1], title: dec(mm[2]) });
+  const snips = [];
+  const sre = /<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
+  while ((mm = sre.exec(s)) !== null) snips.push(dec(mm[1]));
+  const blocks = [];
+  for (let i = 0; i < titles.length; i++) {
+    let domain = "";
+    try {
+      const u = new URL(titles[i].href, "https://duckduckgo.com");
+      const uddg = u.searchParams.get("uddg");
+      const target = uddg ? decodeURIComponent(uddg) : titles[i].href;
+      domain = new URL(target).hostname.replace(/^www\./, "");
+    } catch (e) { domain = ""; }
+    blocks.push({ title: titles[i].title, snippet: snips[i] || "", domain });
+  }
+  return blocks;
+}
+function parseLiteSearchResults(html) {
+  // Pure (testable): DuckDuckGo Lite results -> [{title, snippet,
+  // domain}]. The lite endpoint is the fallback route when the HTML
+  // endpoint serves an empty anomaly page (it throttles bursts);
+  // the two routes fail independently often enough that trying both
+  // is the difference between a search that happened and one that
+  // silently did not.
+  const s = String(html || "");
+  const dec = (t) => String(t || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+  const titles = [];
+  const tre = /<a[^>]*class="result-link"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  let mm;
+  while ((mm = tre.exec(s)) !== null) titles.push({ href: mm[1], title: dec(mm[2]) });
+  const snips = [];
+  const sre = /<td[^>]*class="result-snippet"[^>]*>([\s\S]*?)<\/td>/g;
+  while ((mm = sre.exec(s)) !== null) snips.push(dec(mm[1]));
+  const blocks = [];
+  for (let i = 0; i < titles.length; i++) {
+    let domain = "";
+    try {
+      const u = new URL(titles[i].href, "https://duckduckgo.com");
+      const uddg = u.searchParams.get("uddg");
+      const target = uddg ? decodeURIComponent(uddg) : titles[i].href;
+      domain = new URL(target).hostname.replace(/^www\./, "");
+    } catch (e) { domain = ""; }
+    blocks.push({ title: titles[i].title, snippet: snips[i] || "", domain });
+  }
+  return blocks;
+}
+function webOutVerdict(blocks, fullName, teamName) {
+  // Pure (testable): the two-source verdict described above.
+  const name = String(fullName || "").trim();
+  if (!name) return { out: false, domains: [], conflict: false };
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?<![A-Za-z])${esc(name)}(?![A-Za-z])`, "i");
+  const tokens = teamMentionTokens(teamName);
+  const firstWord = String(teamName || "").trim().toLowerCase().split(/\s+/)[0];
+  if (firstWord && firstWord.length >= 4 && !tokens.includes(firstWord)) tokens.push(firstWord);
+  const domains = new Set();
+  let conflict = false;
+  for (const b of Array.isArray(blocks) ? blocks : []) {
+    const text = `${(b && b.title) || ""}. ${(b && b.snippet) || ""}`;
+    if (!re.test(text)) continue;
+    const hay = text.toLowerCase();
+    if (!tokens.some((t) => t && hay.includes(t))) continue;
+    const protectedText = text.replace(/\b(Jr|Sr|St|Dr|Mr|Mrs|Ms|vs)\./g, "$1\u0001");
+    for (const rawSentence of protectedText.split(/(?<=[.!?])\s+/)) {
+      const sentence = rawSentence.replace(/\u0001/g, ".");
+      if (!re.test(sentence)) continue;
+      if (signalAttaches(sentence, re, WEB_PLAYING_PATTERNS)) { conflict = true; continue; }
+      if (signalAttaches(sentence, re, [...KEY_PLAYER_OUT_PATTERNS, ...WEB_OUT_EXTRA_PATTERNS]) && b.domain) domains.add(b.domain);
+    }
+  }
+  return { out: !conflict && domains.size >= 2, domains: [...domains], conflict };
+}
+async function fetchDdgBlocks(query) {
+  const routes = [
+    { url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, parse: parseWebSearchResults },
+    { url: `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`, parse: parseLiteSearchResults }
+  ];
+  for (const route of routes) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const res = await fetch(route.url, {
+          signal: ctrl.signal,
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept": "text/html"
+          }
+        });
+        clearTimeout(to);
+        if (res && res.ok) {
+          const blocks = route.parse(await res.text());
+          if (blocks.length) return blocks;
+        }
+      } catch (e) { clearTimeout(to); }
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
+    }
+  }
+  return [];
+}
+async function fetchTipoffBlock(name, teamName) {
+  // College basketball only: the Tip-Off Status injury-notes page
+  // is one public sheet listing every CBB availability note, each
+  // with its own cited source. Synthesize ONE result block from the
+  // window of text around the player's name when the window also
+  // names his team — it enters the same two-source verdict as any
+  // other outlet, so it can never mark a player out by itself.
+  try {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 6000);
+    const res = await fetch("https://tipoffstatus.com/injury-notes/", {
+      signal: ctrl.signal,
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "text/html" }
+    });
+    clearTimeout(to);
+    if (!res || !res.ok) return null;
+    const html = await res.text();
+    const text = String(html || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    const idx = text.toLowerCase().indexOf(String(name).toLowerCase());
+    if (idx < 0) return null;
+    const windowText = text.slice(Math.max(0, idx - 60), idx + 340);
+    const tokens = teamMentionTokens(teamName);
+    const hay = windowText.toLowerCase();
+    if (!tokens.some((t) => t && hay.includes(t))) return null;
+    return { title: "College Basketball Injury Notes | Tip-Off Status", snippet: windowText, domain: "tipoffstatus.com" };
+  } catch (e) {
+    return null;
+  }
+}
+function tipoffOutNamesFromText(text, names) {
+  // Pure (testable): given the Tip-Off Status page as flat text and
+  // a list of player names, return the names whose availability row
+  // reads OUT. The row's first status word decides: "out
+  // indefinitely" / "out for the season" / "out" mark him;
+  // "questionable" / "doubtful" / "probable" / "day-to-day" do not —
+  // the sheet is an availability report, so its OUT rows act like a
+  // designation, the same way the ESPN injury feed's do.
+  const flat = String(text || "");
+  const lower = flat.toLowerCase();
+  const outs = [];
+  for (const raw of Array.isArray(names) ? names : []) {
+    const name = String(raw || "").trim();
+    if (!name) continue;
+    const idx = lower.indexOf(name.toLowerCase());
+    if (idx < 0) continue;
+    const windowText = flat.slice(idx, idx + 240);
+    const m = windowText.match(/\b(out indefinitely|out for the season|season-ending|questionable|doubtful|probable|day-to-day|out)\b/i);
+    if (m && /^out/i.test(m[1])) outs.push(name);
+  }
+  return outs;
+}
+async function fetchTipoffOutNames(names, env) {
+  // One fetch of the CBB availability sheet (edge-cached 30
+  // minutes, so a slate of college games shares it), matched
+  // against the given pool names. Fail-open: any error returns [].
+  try {
+    const cacheUrl = "https://sam-tool-cache.internal/tipoff-notes/v1";
+    let text = null;
+    let cache = null;
+    let cacheKey = null;
+    try {
+      if (typeof caches !== "undefined" && caches.default) {
+        cache = caches.default;
+        cacheKey = espnCacheKey(cacheUrl);
+        const hit = await cache.match(cacheKey);
+        if (hit) text = await hit.text();
+      }
+    } catch (e) { /* cache is an optimization only */ }
+    if (text == null) {
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch("https://tipoffstatus.com/injury-notes/", {
+        signal: ctrl.signal,
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "text/html" }
+      });
+      clearTimeout(to);
+      if (!res || !res.ok) return [];
+      const html = await res.text();
+      text = String(html || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+      if (cache && cacheKey) {
+        try { await cache.put(cacheKey, new Response(text, { headers: { "Content-Type": "text/plain", "Cache-Control": "public, max-age=1800" } })); } catch (e) { /* ignore */ }
+      }
+    }
+    return tipoffOutNamesFromText(text, names);
+  } catch (e) {
+    return [];
+  }
+}
+async function fetchPlayerWebBlocks(name, teamName, env, leagueKey, querySuffix) {
+  const cacheUrl = `https://sam-tool-cache.internal/websearch/${encodeURIComponent(String(name).toLowerCase() + "|" + String(teamName).toLowerCase() + "|" + String(querySuffix || "injury"))}`;
+  let cache = null;
+  let cacheKey = null;
+  try {
+    if (typeof caches !== "undefined" && caches.default) {
+      cache = caches.default;
+      cacheKey = espnCacheKey(cacheUrl);
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const j = await hit.json();
+        if (Array.isArray(j)) return j;
+      }
+    }
+  } catch (e) { /* the cache is an optimization only */ }
+  let blocks = await fetchDdgBlocks(`"${name}" ${teamName} ${querySuffix || "injury"}`);
+  if (leagueKey === "CBB" && (querySuffix || "injury") === "injury") {
+    const tip = await fetchTipoffBlock(name, teamName);
+    if (tip) blocks.push(tip);
+  }
+  if (cache && cacheKey) {
+    try {
+      await cache.put(cacheKey, new Response(JSON.stringify(blocks), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" } }));
+    } catch (e) { /* ignore */ }
+  }
+  return blocks;
+}
+async function searchPlayersWebOut(entries, env, leagueKey) {
+  const outNames = [];
+  const domainsByName = {};
+  const list = Array.isArray(entries) ? entries : [];
+  let idx = 0;
+  const worker = async () => {
+    while (idx < list.length) {
+      const e = list[idx++];
+      try {
+        let blocks = await fetchPlayerWebBlocks(e.name, e.team, env, leagueKey, "injury");
+        let v = webOutVerdict(blocks, e.name, e.team);
+        if (!v.out && !v.conflict && v.domains.length < 2) {
+          // Thin or empty first pass: one more query shape, the way
+          // a person re-searches with the shorter phrase.
+          const more = await fetchPlayerWebBlocks(e.name, e.team, env, leagueKey, "out");
+          if (more.length) {
+            blocks = [...blocks, ...more];
+            v = webOutVerdict(blocks, e.name, e.team);
+          }
+        }
+        if (v && v.out) {
+          outNames.push(e.name);
+          domainsByName[e.name.toLowerCase()] = v.domains;
+        }
+      } catch (err) { /* fail-open per player */ }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, Math.max(1, list.length)) }, worker));
+  return { outNames, domainsByName };
+}
+// === PLAYER WEB SEARCH (END) ===
 function teamMentionTokens(teamName) {
   // Pure (testable): the strings a story would use for this team — the
   // full name, the nickname (last word), and for three-plus-word names
@@ -12901,6 +13298,7 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
       // pool player rides into the writer's context whatever it
       // carries. The priced/featured/probable/star names above keep
       // the original behavior, two stories included.
+      const webSearchNames = keyNames.slice();
       const seenKey = new Set(keyNames.map((k) => k.name.toLowerCase()));
       const poolNames = new Set();
       const teamTokensByName = {};
@@ -12922,6 +13320,53 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
         const kp = await fetchKeyPlayerResearch(args.league, keyNames.map((k) => k.name), env, { poolNames, teamTokensByName });
         keyPlayerNewsText = kp.text;
         args.keyPlayerOutNames = mergeOutNames(args.keyPlayerOutNames, kp.outNames);
+        // PLAYER WEB AVAILABILITY SEARCH + CBB AVAILABILITY SHEET
+        // (Drew's order, 2027-01-01 evening — see PLAYER WEB SEARCH
+        // above): the key players are searched on the live web here,
+        // in the generation path, before the Monte Carlo — not by a
+        // watcher after the fact. For CBB, every pool name is also
+        // matched against the Tip-Off Status availability sheet.
+        // Verdicts merge into the same out list the news search
+        // feeds, so replacements price the standing way.
+        try {
+          const alreadyOut = new Set((args.keyPlayerOutNames || []).map((n) => String(n).trim().toLowerCase()));
+          const webEntries = [];
+          const seenWeb = new Set();
+          for (const k of webSearchNames) {
+            const nm = String((k && k.name) || "").trim();
+            if (!nm) continue;
+            const lk = nm.toLowerCase();
+            if (alreadyOut.has(lk) || seenWeb.has(lk)) continue;
+            seenWeb.add(lk);
+            webEntries.push({ name: nm, team: k.team });
+          }
+          if (webEntries.length) {
+            const web = await searchPlayersWebOut(webEntries.slice(0, 16), null, gateKey);
+            if (web.outNames.length) {
+              args.keyPlayerOutNames = mergeOutNames(args.keyPlayerOutNames, web.outNames);
+              const lines = web.outNames.map((n) => `- ${n}: OUT (web-confirmed: ${(web.domainsByName[n.toLowerCase()] || []).join(", ")})`);
+              const note = `WEB AVAILABILITY SEARCH (the key players in this matchup were searched on the live web before the simulation; each player below was confirmed OUT by two or more independent outlets, was removed from the player pool before the Monte Carlo ran, and must never be named in the writeup as playing):\n${lines.join("\n")}`;
+              keyPlayerNewsText = keyPlayerNewsText ? `${keyPlayerNewsText}\n\n${note}` : note;
+            }
+          }
+          if (gateKey === "CBB") {
+            const poolNames = [];
+            for (const gate of [gateA, gateB]) {
+              for (const p of (gate && Array.isArray(gate.players) ? gate.players : [])) {
+                const nm = String((p && (p.fullName || p.displayName)) || "").trim();
+                if (nm) poolNames.push(nm);
+              }
+            }
+            const sheetOuts = (await fetchTipoffOutNames(poolNames, null)).filter((n) => !alreadyOut.has(n.toLowerCase()));
+            if (sheetOuts.length) {
+              args.keyPlayerOutNames = mergeOutNames(args.keyPlayerOutNames, sheetOuts);
+              const note = `AVAILABILITY SHEET (Tip-Off Status injury notes, checked before the simulation; each player below is listed OUT on the sheet, was removed from the player pool before the Monte Carlo ran, and must never be named in the writeup as playing):\n${sheetOuts.map((n) => `- ${n}: OUT (Tip-Off Status)`).join("\n")}`;
+              keyPlayerNewsText = keyPlayerNewsText ? `${keyPlayerNewsText}\n\n${note}` : note;
+            }
+          }
+        } catch (err) {
+          console.error("Web availability search failed:", err.message);
+        }
         if (args.keyPlayerOutNames.length) {
           // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31): hand
           // the core the out key player PER TEAM, plus any replacement
