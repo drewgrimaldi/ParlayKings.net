@@ -57,7 +57,7 @@ check('outLower built from the merged list', src.includes('new Set(args.keyPlaye
 check('operator note reaches the writer context', src.includes('OPERATOR-CONFIRMED OUT (verified by the operator against the official availability report'));
 
 // --- ESPN cache clear ---
-check('ESPN_CACHE_EPOCH defined', src.includes('const ESPN_CACHE_EPOCH = "2027-01-01-a";'));
+check('ESPN_CACHE_EPOCH defined', src.includes('const ESPN_CACHE_EPOCH = "2027-01-01-b";'));
 check('espnCacheKey uses the epoch namespace', src.includes('sam-tool-cache.internal/espn/${ESPN_CACHE_EPOCH}/'));
 check('getEspnCached matches on the versioned key', src.includes('caches.default.match(espnCacheKey(url))'));
 check('putEspnCached puts on the versioned key', src.includes('caches.default.put(espnCacheKey(url), cachedResponse)'));

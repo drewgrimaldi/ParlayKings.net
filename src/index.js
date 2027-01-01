@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 12:25 PM ET',
+    title: 'QB PRICED FROM THE BOX SCORE — USAGE NUMBERS FIXED, CACHE CLEARED',
+    notes: `Drew's order, 2027-01-01: run the bowl games fresh and make sure the cache does not corrupt them. Tracing the rerun's Peach and Rose Bowl writeups found the priced-quarterback selection broken at the data layer, in two places. (1) USAGE NUMBERS: ESPN athlete-overview payloads for college football label their splits by season year ("2026", "2025"), not "Regular Season". fetchAthleteOverviewStats reads usage stats (passing attempts, rushing attempts, games played) from the "Regular Season" split only, so for every CFB athlete the usage number silently came back null — the minimum-usage gate never fired, the QB pool sorted by raw rating alone, and micro-sample backups outranked starters: Hezekiah Millender (1 attempt, listed as a Georgia QB though he is a receiver) priced over Gunner Stockton, Gannon Jones (3 attempts, 426.2 rating) over Gio Lopez (316 attempts), KJ Lacey (13 attempts) over Arch Manning (415). The strict lookup now falls back to the newest year-labeled split when no "Regular Season" split exists; payloads that do carry "Regular Season" are unchanged. This restores real usage numbers everywhere the strict read is used — QB selection, the featured-player search, and the skill factors. (2) THE BOX-SCORE QUARTERBACK: ESPN's Georgia roster payload does not contain Gunner Stockton at all, so no roster-based selection could ever price him. When no roster quarterback clears the minimum-usage bar, getKeyPlayerFactor now prices the quarterback who actually threw the passes in the team's last three box scores (attempts summed across those games via the new fetchBoxscorePassingLeader), on his own current-season overview numbers, and only if he clears the same usage bar; otherwise the roster pool stands. Verified against live data before shipping: Georgia's latest box score lists Gunner Stockton 20/25 passing; he is the passing leader across the last three. (3) CACHE: ESPN_CACHE_EPOCH moved to 2027-01-01-b, orphaning every ESPN response cached under the morning's namespace, so the bowl rerun fetches live. The playing-roster gate's box-score fetches were already uncached. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the playing-roster gate. Covered by tests/qb-selection.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 12:10 PM ET',
     title: 'PLAYING-ROSTER GATE — ONLY PLAYERS WHO ARE PLAYING REACH THE MONTE CARLO',
     notes: `Drew's order, restated 2027-01-01 at noon after the Cotton Bowl came back wrong a second time: the Monte Carlo must run on a roster of who is playing that day — "otherwise the Monte Carlo loop makes no fucking sense." He had given this order before (the 2026-11-27 availability pool was supposed to be it) and Freedom built the negative version instead: the full roster minus the players ESPN's injury feed marks Out or Injured Reserve. That version keeps every player the feed stays silent on, and the feed stays silent on exactly the players who keep burning the board — healthy scratches, bowl opt-outs, and players whose teams' injury feeds are simply empty. On 2027-01-01 it kept Iowa RB Kamari Moulton (out since October, on the official CFP availability report) through two runs, because ESPN's roster entry for him carries no designation and ESPN's team-injuries feed for Iowa was empty. THE GATE, AS ORDERED: inside fetchTeamRosterRaw — the single source every consumer reads (simulation pool, key-player selection, skill factors, bundled rosters, writeups) — a new playing-roster gate now runs before the pool is built for NFL, CFB, NBA, WNBA and CBB. It fetches the team's last three completed games (team schedule, merged across season types) and those games' box scores, and builds the set of players who actually appeared. A gated player who appears in none of them is marked Out on his roster entry, so the existing pool drop removes him and the replacement machinery prices the man actually playing. Football gates the priced/featured positions (QB, RB, WR, TE, K); basketball gates the whole roster — anyone who plays records a statistic. Verified against the live case before shipping: Iowa's last three completed games (Dec 19 playoff, final two regular-season games) list 35 Hawkeyes in their box scores — L.J. Phillips Jr. and Hank Brown among them; Kamari Moulton is not in any of the three, so the gate removes him by itself, no operator list needed. Fail-open: if the schedule or box scores cannot be fetched, the gate does nothing and the pool behaves as before — it never declines a game on missing data. NOT COVERED, stated plainly: NHL (the priced player is the goalie, and a goalie who played all week can still be replaced by a confirmed starter the box scores cannot know — that hole is a confirmed-starter source, a separate build), MLB (probables come from the game preview, not the roster pool), and soccer (its stars run on a different path; team news remains its net). Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor. Covered by tests/playing-roster-gate.test.js. Model stays 1.7.2.`,
@@ -3600,13 +3606,13 @@ function applyPlayingGate(pool, playingIds, leagueKey) {
   }
   return pool;
 }
-async function fetchRecentPlayingIds(path, teamId, env = null) {
-  // PLAYING-ROSTER GATE data (Drew's order, 2027-01-01): the set of
-  // athlete ids who actually appeared for this team in its last three
-  // completed games, taken from those games' own box scores. Returns
-  // null on any failure (fail-open — the gate then does nothing).
+async function fetchRecentCompletedEventIds(path, teamId, env = null) {
+  // The team's last three completed event ids, newest first. The plain
+  // schedule call returns only the current season segment, so when it
+  // yields fewer than three completed games the regular-season (2) and
+  // postseason (3) segments are merged in.
+  const datas = [];
   try {
-    const datas = [];
     const first = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${teamId}/schedule`, {}, { env });
     if (first && first.ok) datas.push(await first.json());
     let eventIds = recentCompletedEventIdsFromSchedules(datas, 3);
@@ -3617,6 +3623,77 @@ async function fetchRecentPlayingIds(path, teamId, env = null) {
       }
       eventIds = recentCompletedEventIdsFromSchedules(datas, 3);
     }
+    return eventIds;
+  } catch (err) {
+    return [];
+  }
+}
+function extractPassingAttempts(summaryData, teamId) {
+  // BOX-SCORE QB (Drew's order, 2027-01-01): pass attempts per athlete
+  // for ONE team from ONE game's summary box score. The passing group's
+  // "C/ATT" column carries completions/attempts ("20/25") — attempts
+  // are the part after the slash.
+  const out = new Map();
+  const groups = summaryData?.boxscore?.players;
+  if (!Array.isArray(groups)) return out;
+  for (const entry of groups) {
+    if (String(entry?.team?.id) !== String(teamId)) continue;
+    for (const stat of entry.statistics || []) {
+      if (stat?.name !== "passing") continue;
+      const labels = stat.labels || [];
+      let idx = labels.indexOf("C/ATT");
+      if (idx < 0) idx = labels.indexOf("ATT");
+      if (idx < 0) idx = 0;
+      for (const a of stat.athletes || []) {
+        const raw = String(a?.stats?.[idx] ?? "");
+        const att = parseInt(raw.includes("/") ? raw.split("/")[1] : raw, 10);
+        if (!Number.isFinite(att) || att <= 0) continue;
+        const id = String(a?.athlete?.id || "");
+        if (!id) continue;
+        const cur = out.get(id) || { id, name: a?.athlete?.displayName || a?.athlete?.fullName || "", attempts: 0 };
+        cur.attempts += att;
+        out.set(id, cur);
+      }
+    }
+  }
+  return out;
+}
+async function fetchBoxscorePassingLeader(path, teamId, env = null) {
+  // The quarterback who actually threw the passes in this team's last
+  // three games: attempts summed across those box scores, leader wins.
+  // Exists because ESPN's roster feed cannot be trusted for the QB room
+  // — Georgia's 2027-01-01 roster payload does not contain Gunner
+  // Stockton at all, so no roster-based selection could ever price him.
+  try {
+    const eventIds = await fetchRecentCompletedEventIds(path, teamId, env);
+    if (!eventIds.length) return null;
+    const totals = new Map();
+    for (const eid of eventIds) {
+      const sumRes = await fetchEspnWithRetry(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${eid}`, {}, { env, cacheable: false });
+      if (!sumRes || !sumRes.ok) continue;
+      const sum = await sumRes.json();
+      for (const rec of extractPassingAttempts(sum, teamId).values()) {
+        const cur = totals.get(rec.id) || { id: rec.id, name: rec.name, attempts: 0 };
+        cur.attempts += rec.attempts;
+        if (!cur.name && rec.name) cur.name = rec.name;
+        totals.set(rec.id, cur);
+      }
+    }
+    let best = null;
+    for (const rec of totals.values()) if (!best || rec.attempts > best.attempts) best = rec;
+    return best;
+  } catch (err) {
+    console.error("Box-score passing leader fetch failed:", err.message);
+    return null;
+  }
+}
+async function fetchRecentPlayingIds(path, teamId, env = null) {
+  // PLAYING-ROSTER GATE data (Drew's order, 2027-01-01): the set of
+  // athlete ids who actually appeared for this team in its last three
+  // completed games, taken from those games' own box scores. Returns
+  // null on any failure (fail-open — the gate then does nothing).
+  try {
+    const eventIds = await fetchRecentCompletedEventIds(path, teamId, env);
     if (!eventIds.length) return null;
     const playing = new Set();
     for (const eid of eventIds) {
@@ -7394,7 +7471,7 @@ __name22222222222(getEspnCacheTtlSeconds, "getEspnCacheTtlSeconds");
 // expires on its own TTL) while fresh responses cache under the new
 // keys. The live fetch always uses the real URL — only the cache key
 // changes.
-const ESPN_CACHE_EPOCH = "2027-01-01-a";
+const ESPN_CACHE_EPOCH = "2027-01-01-b";
 function espnCacheKey(url) {
   return new Request(`https://sam-tool-cache.internal/espn/${ESPN_CACHE_EPOCH}/${encodeURIComponent(url)}`, { method: "GET" });
 }
@@ -11872,7 +11949,19 @@ async function fetchAthleteOverviewStats(sportPath, athleteId, statNames, strict
       const isStrict = strictSeasonOnlyNames.includes(statName);
       let val = null;
       if (isStrict) {
-        const split = stats.splits.find((s) => s.displayName === "Regular Season");
+        let split = stats.splits.find((s) => s.displayName === "Regular Season");
+        if (!split) {
+          // QB USAGE FIX (2027-01-01): college-football overview payloads
+          // label their splits by season year ("2026", "2025"), not
+          // "Regular Season" — the strict lookup silently returned null
+          // for every CFB athlete, the minimum-usage gate never fired,
+          // and the pool sorted by raw rating, so 1-attempt and
+          // 3-attempt backups outranked the starters (Millender over
+          // Stockton, Jones over Lopez, Lacey over Manning in the Jan 1
+          // bowl writeups). Fall back to the newest year-labeled split.
+          const yearSplits = stats.splits.filter((s) => /^\d{4}$/.test(String(s.displayName || "")));
+          if (yearSplits.length) split = yearSplits.sort((a, b) => String(b.displayName).localeCompare(String(a.displayName)))[0];
+        }
         const raw = split?.stats?.[idx];
         if (raw && raw !== "-") {
           const parsed = parseFloat(String(raw).replace(/[^0-9.\-]/g, ""));
@@ -12095,7 +12184,29 @@ async function getKeyPlayerFactor(league, rosterData, env = null) {
   }
   if (pool.length === 0) return null;
   sortKeyPlayerPool(pool, key);
-  const top = pool[0];
+  let top = pool[0];
+  if ((key === "NFL" || key === "CFB") && (!top || (top.usage || 0) < minUsage)) {
+    // BOX-SCORE QB (Drew's order, 2027-01-01): no roster quarterback
+    // cleared the minimum-usage bar — the starter is missing from the
+    // roster feed or buried in it (Georgia's roster payload does not
+    // list Gunner Stockton at all). Price the quarterback who actually
+    // threw the passes in the team's last three box scores instead, on
+    // his own current-season overview numbers, and only if HE clears
+    // the same usage bar. Otherwise the roster pool stands.
+    try {
+      const leader = await fetchBoxscorePassingLeader(sportPath, rosterData.team?.id, env);
+      if (leader) {
+        const stats = await fetchAthleteOverviewStats(sportPath, leader.id, [statName, usageStatName], [usageStatName], env);
+        const lval = stats ? stats[statName] : null;
+        const lusage = stats ? stats[usageStatName] || 0 : 0;
+        if (lval != null && lusage >= minUsage) {
+          top = { player: { id: leader.id, fullName: leader.name, displayName: leader.name }, usage: lusage, val: lval };
+        }
+      }
+    } catch (err) {
+      console.error("Box-score QB fallback failed:", err.message);
+    }
+  }
   const out = isPlayerOut(top.player);
   const value = top.val;
   // TIER 1 (Drew's call 2026-09-23): football QBs get the widest clamp in the
