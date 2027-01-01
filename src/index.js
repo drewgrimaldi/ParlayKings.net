@@ -33,6 +33,12 @@ var CHANGELOG = [
   },
   {
     version: "1.7.2",
+    date: '2027-01-01 1:05 PM ET',
+    title: 'BOARD SHOWS THE LAST TWO DAYS — AND LOADS ONLY THOSE',
+    notes: `Drew's order (2027-01-01): the board shows the last two days, so people can see the games, how they did, and what the writeup looked like when it was right and when it was wrong. Before this change every board load parsed the entire pick log — 6,316 records with full writeups (the public payload took 1.6s of server time to return 6.7 KB, and the signed-in board pays it in full on every open, worse after every deploy cold-starts the worker). Now the board reads a window value (KV key board_window_v2, written by saveBetsReplica whenever the replica is saved, and built on first read if missing): FULL records for today and yesterday only (88 records on 2027-01-01: 24 today, 64 yesterday), plus every record trimmed to the six fields the tallies read, so the season record, last-30 numbers, and 30-day band rates come out identical. /board now renders yesterday's board under today's — results and full writeups included, same Premium gating — and /api/landing-board returns the same second day as previousDay. /api/landing-data produces its identical payload from the trimmed slice. The full replica is unchanged: /api/bets-replica and the sheet sync keep the whole log. Untouched: the gating (boardVisiblePicks), the model, and every other replica consumer.`
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 12:10 PM ET',
     title: 'PLAYING-ROSTER GATE — ONLY PLAYERS WHO ARE PLAYING REACH THE MONTE CARLO',
     notes: `Drew's order, restated 2027-01-01 at noon after the Cotton Bowl came back wrong a second time: the Monte Carlo must run on a roster of who is playing that day — "otherwise the Monte Carlo loop makes no fucking sense." He had given this order before (the 2026-11-27 availability pool was supposed to be it) and Freedom built the negative version instead: the full roster minus the players ESPN's injury feed marks Out or Injured Reserve. That version keeps every player the feed stays silent on, and the feed stays silent on exactly the players who keep burning the board — healthy scratches, bowl opt-outs, and players whose teams' injury feeds are simply empty. On 2027-01-01 it kept Iowa RB Kamari Moulton (out since October, on the official CFP availability report) through two runs, because ESPN's roster entry for him carries no designation and ESPN's team-injuries feed for Iowa was empty. THE GATE, AS ORDERED: inside fetchTeamRosterRaw — the single source every consumer reads (simulation pool, key-player selection, skill factors, bundled rosters, writeups) — a new playing-roster gate now runs before the pool is built for NFL, CFB, NBA, WNBA and CBB. It fetches the team's last three completed games (team schedule, merged across season types) and those games' box scores, and builds the set of players who actually appeared. A gated player who appears in none of them is marked Out on his roster entry, so the existing pool drop removes him and the replacement machinery prices the man actually playing. Football gates the priced/featured positions (QB, RB, WR, TE, K); basketball gates the whole roster — anyone who plays records a statistic. Verified against the live case before shipping: Iowa's last three completed games (Dec 19 playoff, final two regular-season games) list 35 Hawkeyes in their box scores — L.J. Phillips Jr. and Hank Brown among them; Kamari Moulton is not in any of the three, so the gate removes him by itself, no operator list needed. Fail-open: if the schedule or box scores cannot be fetched, the gate does nothing and the pool behaves as before — it never declines a game on missing data. NOT COVERED, stated plainly: NHL (the priced player is the goalie, and a goalie who played all week can still be replaced by a confirmed starter the box scores cannot know — that hole is a confirmed-starter source, a separate build), MLB (probables come from the game preview, not the roster pool), and soccer (its stars run on a different path; team news remains its net). Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor. Covered by tests/playing-roster-gate.test.js. Model stays 1.7.2.`,
@@ -15359,6 +15365,7 @@ async function saveBetsReplica(env, records, extra) {
   });
   await kv.put(BETS_REPLICA_KEY, payload);
   _betsReplicaMem = { records: records || [], ts: Date.now() };
+  try { await saveBoardWindow(env, records || []); } catch (e) { console.error("saveBoardWindow failed:", e.message); }
   await pingGoogleSheetSync(env);
 }
 __name(saveBetsReplica, "saveBetsReplica");
@@ -15431,6 +15438,74 @@ __name222222222(seedBetsReplicaFromAirtable, "seedBetsReplicaFromAirtable");
 __name2222222222(seedBetsReplicaFromAirtable, "seedBetsReplicaFromAirtable");
 __name22222222222(seedBetsReplicaFromAirtable, "seedBetsReplicaFromAirtable");
 var _betsReplicaMem = { records: null, ts: 0 };
+var BETS_BOARD_KEY = "board_window_v2";
+var _boardWindowMem = { data: null, ts: 0 };
+// BOARD WINDOW (Drew's order, 2027-01-01): the board shows the last two
+// days — today's games and yesterday's games with their results and full
+// writeups, so people can see how each game did and what the writeup said
+// when it was right and when it was wrong. The board's data is therefore
+// a small window value kept next to the replica: `full` holds the complete
+// records for today and yesterday only (88 records on 2027-01-01), and
+// `trimmed` holds every log record reduced to the six fields the tallies
+// read (Event Date, Result, Confidence %, League, Bet Label, Picked
+// Winner) so the season record, last-30 numbers, and band rates stay
+// exact without parsing 6,316 full writeups on every page open. The full
+// replica itself is unchanged: /api/bets-replica and the sheet sync keep
+// reading the whole log.
+function boardWindowFromRecords(records, todayStr) {
+  const yday = landingAddDays(todayStr, -1);
+  const full = [];
+  const trimmed = [];
+  for (const r of records || []) {
+    const f = (r && r.fields) || {};
+    trimmed.push({
+      id: (r && r.id) || "",
+      fields: {
+        "Event Date": f["Event Date"],
+        "Result": f["Result"],
+        "Confidence %": f["Confidence %"],
+        "League": f["League"],
+        "Bet Label": f["Bet Label"],
+        "Picked Winner": f["Picked Winner"]
+      }
+    });
+    const ed = boardDateKey(f);
+    if (ed && (ed === todayStr || ed === yday)) full.push(r);
+  }
+  return { full, trimmed };
+}
+async function saveBoardWindow(env, records) {
+  const kv = replicaKv(env);
+  if (!kv) return;
+  const data = boardWindowFromRecords(records || [], todayET());
+  await kv.put(BETS_BOARD_KEY, JSON.stringify({ updatedAt: new Date().toISOString(), ...data }));
+  _boardWindowMem = { data, ts: Date.now() };
+}
+async function loadBoardWindow(env) {
+  if (_boardWindowMem.data && (Date.now() - _boardWindowMem.ts) < 60000) return _boardWindowMem.data;
+  const kv = replicaKv(env);
+  if (kv) {
+    try {
+      const raw = await kv.get(BETS_BOARD_KEY, { cacheTtl: 60 });
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.full) && Array.isArray(parsed.trimmed)) {
+          const data = { full: parsed.full, trimmed: parsed.trimmed };
+          _boardWindowMem = { data, ts: Date.now() };
+          return data;
+        }
+      }
+    } catch (e) { console.error("loadBoardWindow KV read failed:", e.message); }
+  }
+  const records = await loadBetsReplica(env);
+  if (!records) return null;
+  const data = boardWindowFromRecords(records, todayET());
+  if (kv) {
+    try { await kv.put(BETS_BOARD_KEY, JSON.stringify({ updatedAt: new Date().toISOString(), ...data })); } catch (e) { console.error("loadBoardWindow KV write failed:", e.message); }
+  }
+  _boardWindowMem = { data, ts: Date.now() };
+  return data;
+}
 async function loadBetsReplica(env, opts) {
   const kv = replicaKv(env);
   if (!kv) return null;
@@ -19192,6 +19267,10 @@ function boardRenderHtml(opts) {
       cards = `<div class="notice">No ${esc(opts.leagueFilter)} games on this board.</div>`;
     }
   }
+  let prevSection = "";
+  if (opts.prevBoard && (opts.prevBoard.visible.length || opts.prevBoard.locked.length)) {
+    prevSection = `<h2 class="prevhead">${esc(boardLongLabel(opts.prevBoard.date))}</h2><div class="grid">${opts.prevBoard.visible.map(card).join("")}${opts.prevBoard.locked.map(lockedCard).join("")}</div>`;
+  }
   let leagueChips = "";
   if (opts.boardDate && Array.isArray(opts.leagues) && opts.leagues.length > 1) {
     const chip = (label, href, on) => `<a class="chip${on ? " on" : ""}" href="${href}">${esc(label)}</a>`;
@@ -19245,6 +19324,7 @@ ${samNetworkNavHtml({ signedIn: true, isAdmin: opts.isAdmin, current: "/board", 
   ${notice}
   ${leagueChips}
   <div class="grid">${cards}</div>
+  ${prevSection}
   <div class="record">${recLine}</div>
   <div class="who">Signed in as ${esc(opts.username)}${opts.fullAccess ? " \u2014 Premium: full board unlocked." : " \u2014 Free: today's top three unlocked."}</div>
 </div>
@@ -19474,7 +19554,7 @@ function sortByStartMs(pairs) {
     .map(({ pair }) => pair.row);
 }
 __name(sortByStartMs, "sortByStartMs");
-function buildLandingBoard(records, fullAccess, logoDir, followsList, startsMap) {
+function buildLandingBoard(records, fullAccess, logoDir, followsList, startsMap, bandRecords) {
   const today = todayET();
   const byDate = new Map();
   for (const r of records || []) {
@@ -19484,38 +19564,53 @@ function buildLandingBoard(records, fullAccess, logoDir, followsList, startsMap)
     arr.push(boardPickFromRecord(r));
     byDate.set(ed, arr);
   }
-  const boardDate = boardChooseDate([...byDate.keys()].sort().reverse(), today);
-  if (!boardDate) return { ok: true, date: "", fullAccess: !!fullAccess, picks: [], locked: [] };
-  const bandRates = boardBandRates(records, today);
-  const followSet = new Set((followsList || []).filter((f) => f && f.date === boardDate).map((f) => `${f.league}|${f.matchup}`));
-  const gated = boardVisiblePicks(byDate.get(boardDate) || [], !!fullAccess, bandRates);
+  const datesDesc = [...byDate.keys()].sort().reverse();
+  const boardDate = boardChooseDate(datesDesc, today);
+  if (!boardDate) return { ok: true, date: "", fullAccess: !!fullAccess, picks: [], locked: [], previousDay: null };
+  // BOARD WINDOW (Drew's order, 2027-01-01): the board shows the last two
+  // days. `records` carries the FULL records for those two days only; the
+  // 30-day band rates are computed from `bandRecords` (the trimmed tally
+  // slice) when the caller passes it, so no board load ever parses the
+  // whole 6,316-record log again.
+  const bandRates = boardBandRates(bandRecords || records, today);
+  const buildDay = (date) => {
+    const followSet = new Set((followsList || []).filter((f) => f && f.date === date).map((f) => `${f.league}|${f.matchup}`));
+    const gated = boardVisiblePicks(byDate.get(date) || [], !!fullAccess, bandRates);
+    return {
+      picks: sortByStartMs(gated.visible.map((p) => {
+        const lp = teamLogoPair(p.league, p.matchup, logoDir);
+        const row = {
+          league: p.league, matchup: p.matchup, pick: p.pick,
+          confidence: p.confidence != null ? p.confidence : null,
+          result: p.result || "Pending",
+          analysis: p.analysis || "",
+          resultSummary: p.resultSummary || "",
+          logoA: lp ? lp.logoA : null,
+          logoB: lp ? lp.logoB : null,
+          followed: followSet.has(`${p.league}|${p.matchup}`)
+        };
+        const st = startTimeOf(startsMap, p.league, p.matchup, date);
+        if (st) row.startTime = st;
+        return { row, ms: startMsOf(startsMap, p.league, p.matchup, date), fin: (row.result === "Win" || row.result === "Loss" || row.result === "Push") };
+      })),
+      locked: sortByStartMs(gated.locked.map((p) => {
+        const lp = teamLogoPair(p.league, p.matchup, logoDir);
+        const row = lp ? { league: p.league, matchup: p.matchup, logoA: lp.logoA, logoB: lp.logoB } : { league: p.league, matchup: p.matchup };
+        const st = startTimeOf(startsMap, p.league, p.matchup, date);
+        if (st) row.startTime = st;
+        return { row, ms: startMsOf(startsMap, p.league, p.matchup, date) };
+      }))
+    };
+  };
+  const main = buildDay(boardDate);
+  const prevDate = datesDesc.find((d) => d < boardDate) || "";
   return {
     ok: true,
     date: boardDate,
     fullAccess: !!fullAccess,
-    picks: sortByStartMs(gated.visible.map((p) => {
-      const lp = teamLogoPair(p.league, p.matchup, logoDir);
-      const row = {
-        league: p.league, matchup: p.matchup, pick: p.pick,
-        confidence: p.confidence != null ? p.confidence : null,
-        result: p.result || "Pending",
-        analysis: p.analysis || "",
-        resultSummary: p.resultSummary || "",
-        logoA: lp ? lp.logoA : null,
-        logoB: lp ? lp.logoB : null,
-        followed: followSet.has(`${p.league}|${p.matchup}`)
-      };
-      const st = startTimeOf(startsMap, p.league, p.matchup, boardDate);
-      if (st) row.startTime = st;
-      return { row, ms: startMsOf(startsMap, p.league, p.matchup, boardDate), fin: (row.result === "Win" || row.result === "Loss" || row.result === "Push") };
-    })),
-    locked: sortByStartMs(gated.locked.map((p) => {
-      const lp = teamLogoPair(p.league, p.matchup, logoDir);
-      const row = lp ? { league: p.league, matchup: p.matchup, logoA: lp.logoA, logoB: lp.logoB } : { league: p.league, matchup: p.matchup };
-      const st = startTimeOf(startsMap, p.league, p.matchup, boardDate);
-      if (st) row.startTime = st;
-      return { row, ms: startMsOf(startsMap, p.league, p.matchup, boardDate) };
-    }))
+    picks: main.picks,
+    locked: main.locked,
+    previousDay: prevDate ? { date: prevDate, ...buildDay(prevDate) } : null
   };
 }
 
@@ -19663,7 +19758,9 @@ async function handleBoardPage(request, env, session, url) {
   }
   const bettor = session.bettorRecordId ? await getBettorRecord(env, session.bettorRecordId) : null;
   const fullAccess = hasSportsSiteAccess(bettor);
-  const records = await loadBetsReplica(env);
+  const boardWin = await loadBoardWindow(env);
+  const records = boardWin ? boardWin.full : await loadBetsReplica(env);
+  const tallyRecords = boardWin ? boardWin.trimmed : records;
   const base = {
     hostname: url.hostname,
     username: session.username || "",
@@ -19685,7 +19782,7 @@ async function handleBoardPage(request, env, session, url) {
     byDate.set(ed, arr);
   }
   const boardDate = boardChooseDate([...byDate.keys()].sort().reverse(), today);
-  const bandRates = boardBandRates(records, today);
+  const bandRates = boardBandRates(tallyRecords, today);
   const dayPicks = boardDate ? byDate.get(boardDate) || [] : [];
   const gated = boardDate
     ? boardVisiblePicks(dayPicks, fullAccess, bandRates)
@@ -19698,6 +19795,8 @@ async function handleBoardPage(request, env, session, url) {
     ? dayLeagues.find((lg) => lg.toUpperCase() === leagueParam.toUpperCase())
     : "";
   const { visible, locked } = boardFilterByLeague(gated.visible, gated.locked, leagueFilter);
+  const prevDate = boardDate ? ([...byDate.keys()].filter((d) => d < boardDate).sort().reverse()[0] || "") : "";
+  const prevGated = prevDate ? boardVisiblePicks(byDate.get(prevDate) || [], fullAccess, bandRates) : null;
   return new Response(boardRenderHtml({
     ...base,
     boardDate,
@@ -19706,7 +19805,8 @@ async function handleBoardPage(request, env, session, url) {
     locked,
     leagues: dayLeagues,
     leagueFilter,
-    record: boardSeasonRecord(records)
+    prevBoard: prevGated ? { date: prevDate, visible: prevGated.visible, locked: prevGated.locked } : null,
+    record: boardSeasonRecord(tallyRecords)
   }), {
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
   });
@@ -23964,7 +24064,9 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
             headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...lbCors }
           });
         }
-        const landingRecords = await loadBetsReplica(env) || [];
+        const boardWin = await loadBoardWindow(env);
+        const landingRecords = boardWin ? boardWin.full : (await loadBetsReplica(env) || []);
+        const landingBandRecords = boardWin ? boardWin.trimmed : landingRecords;
         const logoDir = await loadTeamLogoDir(env);
         const landingKv = replicaKv(env);
         const landingFollows = landingKv && session.username ? await loadFollows(landingKv, session.username) : [];
@@ -23975,7 +24077,7 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
           lifetime: !!(landingBettor && landingBettor.lifetime_access)
         };
         const boardStarts = await loadPickStarts(env, landingRecords);
-        return new Response(JSON.stringify({ ...buildLandingBoard(landingRecords, landingFull, logoDir, landingFollows, boardStarts), username: session.username || "", membership: landingMembership }), {
+        return new Response(JSON.stringify({ ...buildLandingBoard(landingRecords, landingFull, logoDir, landingFollows, boardStarts, landingBandRecords), username: session.username || "", membership: landingMembership }), {
           headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...lbCors }
         });
       } catch (e) {
@@ -23993,9 +24095,10 @@ ${urls.map((p) => `  <url><loc>https://parlaykings.net${p === "/" ? "/" : p}</lo
           const cached = await edgeCache.match(cacheKey);
           if (cached) return cached;
         }
-        const landingRecords = await loadBetsReplica(env) || [];
+        const boardWin = await loadBoardWindow(env);
+        const landingRecords = boardWin ? boardWin.trimmed : (await loadBetsReplica(env) || []);
         const logoDir = await loadTeamLogoDir(env);
-        const payloadStarts = await loadPickStarts(env, landingRecords);
+        const payloadStarts = await loadPickStarts(env, boardWin ? boardWin.full : landingRecords);
         const resp = new Response(JSON.stringify(buildLandingPayload(landingRecords, logoDir, payloadStarts)), {
           headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=120", "Access-Control-Allow-Origin": "*" }
         });
