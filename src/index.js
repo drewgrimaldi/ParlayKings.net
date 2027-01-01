@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 6:50 PM ET',
+    title: 'THE MODEL RE-CHECKS ITS OWN PICKS BEFORE THEY START — A WRITEUP THAT NAMES AN OUT PLAYER VOIDS THE PICK',
+    notes: `Drew's order, restated through the evening of 2027-01-01 until it was built: "This has nothing to do with a watcher. This has to do with the model doing what its supposed to do." The morning's generation layers decide who is playing at 5:30 AM; they cannot know a ruling made at 1 PM or 4 PM. On 2027-01-01 three picks stood in live writeups for hours after their players were ruled out — Stephon Castle (rest, out 1:02 PM), Darius Garland (ankle management, out that afternoon), Evgeni Malkin (healthy scratch for a missed team meeting, announced about 4 PM) — and every one of them was caught by somebody outside the model. Now the model checks its own work. The worker's scheduled pass (every five minutes) runs a PRE-START REVALIDATION inside runAlertPass, before the held pick alerts release: a pending pick enters the window two hours before its start and is re-checked every 15 minutes, every 5 minutes inside the final 20. The players the writeup actually names are extracted by matching both teams' current rosters against the writeup text — full name, or a last name belonging to exactly one player across both rosters — and each named player is run through the same availability stack generation uses: the ESPN injury report (an Out or Injured Reserve designation is an out), the CBB Tip-Off Status sheet (an OUT row is an out), and a FRESH web search under the standing two-source verdict, bypassing the six-hour generation cache because an hours-old scratch is the entire point. A name match alone never voids anything — only a confirmed out does, and doubts stay doubts. On a confirmed out the pick is VOIDED by the model itself: the Airtable record is patched to Result "Void" with the reason and the confirming source written into the record header, the board builders skip Void records entirely (a pulled pick renders nowhere, counts as neither a pick nor a pending in the season and last-30 tallies, and never takes one of the five free board slots), the replica re-seeds immediately, and any held push alert for that record is dropped before it can release. Fail-open throughout: a roster that cannot be fetched, an empty search, or a failed patch leaves the pick standing and the next pass tries again. Coverage: NFL, CFB, NBA, WNBA, CBB, NHL, MLB — the leagues with an ESPN roster in this worker; soccer, tennis and UFC stay on their generation layers, as before. Stated limits: a scratch announced in the final minutes before a start can still beat the last pass, and a push alert that already released (one hour before start) cannot be retracted — the pick itself is pulled the moment the out confirms. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster construction, the generation-time web search. Covered by tests/pick-revalidation.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 6:15 PM ET',
     title: 'EVERY KEY PLAYER SEARCHED ON THE WEB BEFORE THE SIM — DNP LISTINGS NO LONGER COUNT AS PLAYING',
     notes: `Drew's orders (2027-01-01, late afternoon): "I want you to fucking fix it, so no out players show up in my fucking write-ups... A simple Google search on the fucking players will tell you if they're out or not" — and, when Freedom answered with another monitoring pass: "Has nothing to do with anybody watching or checking. This can't fucking happen." So this fix lives in the generation path, before the Monte Carlo, not in any watcher. TWO CHANGES. (1) DNP LISTINGS NO LONGER COUNT AS PLAYING: extractBoxscorePlayerIds now counts an athlete only when his stat line is non-empty. Proven on the day's third Drake failure: ESPN's college box scores list Shon Tupuola (out indefinitely, last played Nov 13) in the athletes array of all three recent Murray State box scores with stats: [] — exactly 14 teammates per game recorded real statistics and he was the only empty name, so "listed" put an out player into the constructed pool and the writeup three times in one day. Recorded a statistic = played; a listing is not playing. (2) PLAYER WEB AVAILABILITY SEARCH: before the Monte Carlo, the matchup's key players — the player each team is priced through, football's featured RB and top pass catcher, MLB probable pitchers, soccer stars — are searched on the live web (DuckDuckGo result pages, HTML route with a Lite fallback; Bing was tested the same evening and serves degraded bot results to this network, so it is not used). The verdict is Drew's standing information law: a result counts only when it names the player and his team; a hard-out signal (the system's one KEY_PLAYER_OUT_PATTERNS definition plus the web's headline forms — "is out", "out with", "won't return", "expected to miss") counts only when it attaches to him (same clause as his name, or within 40 characters — a teammate's "returned" three clauses away never touches him); he is marked out only when TWO OR MORE independent outlets carry it; and if any attached signal says he is playing, the evidence is mixed and nobody is marked — a doubt, not an out. Marked names merge into the same keyPlayerOutNames the ESPN news search feeds, so the replacement machinery prices the fill-in exactly the same way, and a WEB AVAILABILITY SEARCH block in the writer's context names them as never to be featured. For CBB, every pool name is ALSO matched against the Tip-Off Status injury-notes sheet (one fetch, edge-cached 30 minutes): its OUT rows act like a designation, the same as the ESPN injury feed's — that sheet is what marks Tupuola-class players by name, and it was verified live against today's sheet (Tupuola matched OUT; two playing controls did not). MEASURED SCOPE, stated plainly: the search engine throttles datacenter bursts (empty pages after roughly fifteen rapid searches, measured in live batteries from this network), so the web search covers the key set — the names a writeup is built around — rather than pretending to search all sixty pool players per game and silently failing; the pools are covered by the layers that do scale (designations, the ESPN news search, the construction with the DNP fix, the CBB sheet). Hours-old scratches remain the hardest class: in the build-time batteries Moulton verified OUT on five domains and Clark on four in every run, Garland OUT on two when the engine answered, and Castle sat at one domain because his freshest story rotates in and out of the results — a chance, not a guarantee. Fail-open throughout: a failed, blocked, or empty search changes nothing and never blocks a sim. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the returner rule (conservative, per Drew 2027-01-01). Covered by tests/player-web-search.test.js (12 checks) and the DNP case in tests/playing-roster-gate.test.js. Model stays 1.7.2.`,
@@ -12965,7 +12971,7 @@ async function fetchTipoffOutNames(names, env) {
     return [];
   }
 }
-async function fetchPlayerWebBlocks(name, teamName, env, leagueKey, querySuffix) {
+async function fetchPlayerWebBlocks(name, teamName, env, leagueKey, querySuffix, optsIn) {
   const cacheUrl = `https://sam-tool-cache.internal/websearch/${encodeURIComponent(String(name).toLowerCase() + "|" + String(teamName).toLowerCase() + "|" + String(querySuffix || "injury"))}`;
   let cache = null;
   let cacheKey = null;
@@ -12973,10 +12979,12 @@ async function fetchPlayerWebBlocks(name, teamName, env, leagueKey, querySuffix)
     if (typeof caches !== "undefined" && caches.default) {
       cache = caches.default;
       cacheKey = espnCacheKey(cacheUrl);
-      const hit = await cache.match(cacheKey);
-      if (hit) {
-        const j = await hit.json();
-        if (Array.isArray(j)) return j;
+      if (!(optsIn && optsIn.fresh)) {
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          const j = await hit.json();
+          if (Array.isArray(j)) return j;
+        }
       }
     }
   } catch (e) { /* the cache is an optimization only */ }
@@ -12987,12 +12995,12 @@ async function fetchPlayerWebBlocks(name, teamName, env, leagueKey, querySuffix)
   }
   if (cache && cacheKey) {
     try {
-      await cache.put(cacheKey, new Response(JSON.stringify(blocks), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" } }));
+      await cache.put(cacheKey, new Response(JSON.stringify(blocks), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${optsIn && optsIn.fresh ? 120 : 21600}` } }));
     } catch (e) { /* ignore */ }
   }
   return blocks;
 }
-async function searchPlayersWebOut(entries, env, leagueKey) {
+async function searchPlayersWebOut(entries, env, leagueKey, optsIn) {
   const outNames = [];
   const domainsByName = {};
   const list = Array.isArray(entries) ? entries : [];
@@ -13001,12 +13009,12 @@ async function searchPlayersWebOut(entries, env, leagueKey) {
     while (idx < list.length) {
       const e = list[idx++];
       try {
-        let blocks = await fetchPlayerWebBlocks(e.name, e.team, env, leagueKey, "injury");
+        let blocks = await fetchPlayerWebBlocks(e.name, e.team, env, leagueKey, "injury", optsIn);
         let v = webOutVerdict(blocks, e.name, e.team);
         if (!v.out && !v.conflict && v.domains.length < 2) {
           // Thin or empty first pass: one more query shape, the way
           // a person re-searches with the shorter phrase.
-          const more = await fetchPlayerWebBlocks(e.name, e.team, env, leagueKey, "out");
+          const more = await fetchPlayerWebBlocks(e.name, e.team, env, leagueKey, "out", optsIn);
           if (more.length) {
             blocks = [...blocks, ...more];
             v = webOutVerdict(blocks, e.name, e.team);
@@ -19965,7 +19973,7 @@ function landingConfPct(v) {
 
 function landingResultOf(f) {
   const r = String(f["Result"] || "").trim();
-  return r === "Win" || r === "Loss" || r === "Push" ? r : "Pending";
+  return r === "Win" || r === "Loss" || r === "Push" || r === "Void" ? r : "Pending";
 }
 
 
@@ -20141,6 +20149,7 @@ function buildLandingBoard(records, fullAccess, logoDir, followsList, startsMap,
   for (const r of records || []) {
     const ed = boardDateKey((r && r.fields) || {});
     if (!ed || ed > today) continue;
+    if (landingResultOf((r && r.fields) || {}) === "Void") continue;
     const arr = byDate.get(ed) || [];
     arr.push(boardPickFromRecord(r));
     byDate.set(ed, arr);
@@ -20212,6 +20221,7 @@ function buildLandingPayload(records, logoDir, startsMap) {
   for (const rec of records || []) {
     const f = (rec && rec.fields) || {};
     const r = landingResultOf(f);
+    if (r === "Void") continue;
     season.total++;
     if (r === "Win") season.wins++;
     else if (r === "Loss") season.losses++;
@@ -20358,6 +20368,7 @@ async function handleBoardPage(request, env, session, url) {
   for (const r of records) {
     const ed = boardDateKey((r && r.fields) || {});
     if (!ed || ed > today) continue;
+    if (landingResultOf((r && r.fields) || {}) === "Void") continue;
     const arr = byDate.get(ed) || [];
     arr.push(boardPickFromRecord(r));
     byDate.set(ed, arr);
@@ -22650,6 +22661,7 @@ async function runPickHoldRelease(env, kv) {
     const list = await kv.list({ prefix: PICK_HOLD_PREFIX, limit: 100 });
     const keys = (list && list.keys) || [];
     if (!keys.length) return;
+    const voidedIds = await loadVoidedPickIds(kv);
     const now = Date.now();
     const et = etParts(now);
     const hour = Math.floor(et.mins / 60);
@@ -22659,6 +22671,17 @@ async function runPickHoldRelease(env, kv) {
       if (!ns) continue;
       const hold = await loadPickHold(kv, ns);
       if (!hold || !hold.items.length) continue;
+      if (voidedIds.size) {
+        const kept = hold.items.filter((e) => {
+          const pid = String((e && e.id) || "").split(":");
+          return !(pid[0] === "he" && pid[1] && voidedIds.has(pid[1]));
+        });
+        if (kept.length !== hold.items.length) {
+          hold.items = kept;
+          await savePickHold(kv, ns, hold);
+        }
+        if (!hold.items.length) continue;
+      }
       let prefs = null;
       try { const praw = await kv.get(`profile:${ns}`); prefs = normalizeAlertPrefs(praw ? JSON.parse(praw).notify : null); }
       catch (err) { prefs = normalizeAlertPrefs(null); }
@@ -23467,6 +23490,238 @@ async function runFollowAlertChecks(env, kv) {
 }
 __name(runFollowAlertChecks, "runFollowAlertChecks");
 
+
+// === PRE-START PICK REVALIDATION (BEGIN) ===
+// PRE-START PICK REVALIDATION (Drew's order, 2027-01-01 evening,
+// restated until it was built: "This has nothing to do with a
+// watcher. This has to do with the model doing what its supposed to
+// do"). A pick is the model's own output, and a player can be ruled
+// out AFTER the morning generation — Stephon Castle (rest, ruled out
+// 1:02 PM), Darius Garland (ankle, ruled out the same afternoon) and
+// Evgeni Malkin (healthy scratch for a missed team meeting,
+// announced ~4 PM) all stood in live writeups on 2027-01-01 until
+// somebody outside the model caught them. So the model now re-checks
+// its own pending picks before they start, inside its own scheduled
+// pass (the worker's cron fires every five minutes; this runs in
+// runAlertPass, before the held pick alerts release):
+//   - a pending pick enters the window two hours before its start
+//     and is re-checked every 15 minutes, every 5 minutes inside the
+//     final 20;
+//   - the players the writeup actually NAMES are extracted by
+//     matching both teams' current rosters against the writeup text
+//     (full name, or a last name that belongs to exactly one player
+//     across both rosters);
+//   - each named player is checked against the same availability
+//     stack the generation path uses: the ESPN injury report
+//     (a designation Out/IR is an out), the CBB Tip-Off Status sheet
+//     (an OUT row is an out), and a FRESH web search under the
+//     standing two-source verdict (the six-hour generation cache is
+//     bypassed — a scratch announced an hour ago is the whole point);
+//   - if any named player is confirmed out, the pick is VOIDED:
+//     its Airtable record is patched to Result "Void" with the
+//     reason written into the record header, the board builders skip
+//     Void records entirely (a pulled pick is not a pick, not a
+//     pending, and never takes a free-board slot), the replica is
+//     re-seeded immediately, and any held push alert for that record
+//     is dropped before it can release.
+// Fail-open throughout: a roster that cannot be fetched, a search
+// that comes back empty, a patch that fails — the pick stands and
+// the next pass tries again. Doubts never void: only a designation,
+// a sheet OUT, or two independent web outlets carrying an attached
+// hard-out for that player. Coverage is the leagues with an ESPN
+// roster in this worker (NFL, CFB, NBA, WNBA, CBB, NHL, MLB);
+// soccer, tennis and UFC have no roster pool here and stay on the
+// generation layers, as before. Honest limits: a scratch announced
+// inside the final minutes before a start can still beat the last
+// pass, and a push alert that already released (one hour before
+// start) cannot be retracted — the pick itself is pulled the moment
+// the out is confirmed.
+const REVALIDATE_WINDOW_MS = 2 * 60 * 60 * 1000;
+const REVALIDATE_MAX_PER_PASS = 2;
+const REVALIDATED_LEAGUES = { NFL: 1, CFB: 1, NBA: 1, WNBA: 1, CBB: 1, NHL: 1, MLB: 1 };
+function nameAppearsInText(text, name) {
+  const n = String(name || "").trim();
+  if (!n) return false;
+  const re = new RegExp("(^|[^A-Za-z])" + escapeRegExp(n) + "([^A-Za-z]|$)", "i");
+  return re.test(String(text || ""));
+}
+function namedPlayersInWriteup(writeup, universe) {
+  // Pure (testable): the roster players a writeup names — by full
+  // name, or by a last name that maps to exactly one player across
+  // both rosters. A name match only earns the player a check; the
+  // void itself still needs a confirmed out below.
+  const text = String(writeup || "");
+  const list = Array.isArray(universe) ? universe : [];
+  const hit = new Map();
+  for (const p of list) {
+    if (p && p.name && nameAppearsInText(text, p.name)) hit.set(String(p.name).toLowerCase(), p);
+  }
+  const byLast = new Map();
+  for (const p of list) {
+    if (!p || !p.name) continue;
+    const toks = String(p.name).split(/\s+/).map((t) => t.replace(/[^A-Za-z'-]/g, "")).filter(Boolean);
+    const last = toks[toks.length - 1] || "";
+    if (!last || last.length < 4 || /^(jr|sr|ii|iii|iv|v)$/i.test(last)) continue;
+    const k = last.toLowerCase();
+    if (!byLast.has(k)) byLast.set(k, []);
+    byLast.get(k).push(p);
+  }
+  for (const [last, ps] of byLast.entries()) {
+    if (ps.length !== 1) continue;
+    const p = ps[0];
+    if (hit.has(String(p.name).toLowerCase())) continue;
+    if (nameAppearsInText(text, last)) hit.set(String(p.name).toLowerCase(), p);
+  }
+  return [...hit.values()];
+}
+function revalidationOuts(named, designatedByTeam, webOutNames, sheetOutNames) {
+  // Pure (testable): the confirmed outs among the named players.
+  const outs = [];
+  const seen = new Set();
+  const web = new Set((webOutNames || []).map((n) => String(n).toLowerCase()));
+  const sheet = new Set((sheetOutNames || []).map((n) => String(n).toLowerCase()));
+  for (const p of named || []) {
+    const key = String((p && p.name) || "").toLowerCase();
+    if (!key || seen.has(key)) continue;
+    const dset = designatedByTeam ? designatedByTeam[p.team] : null;
+    if (dset && dset.has(key)) { outs.push({ name: p.name, team: p.team, via: "the ESPN injury report" }); seen.add(key); continue; }
+    if (sheet.has(key)) { outs.push({ name: p.name, team: p.team, via: "the Tip-Off Status sheet" }); seen.add(key); continue; }
+    if (web.has(key)) { outs.push({ name: p.name, team: p.team, via: "two or more web reports" }); seen.add(key); }
+  }
+  return outs;
+}
+async function fetchDesignatedOutNames(path, teamObj, env) {
+  // The league injuries feed (the same source the roster build
+  // attaches), read for one team: the names carrying an Out or
+  // Injured Reserve designation right now.
+  const out = new Set();
+  try {
+    const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/injuries`, {}, { env });
+    if (!res || !res.ok) return out;
+    const data = await res.json();
+    const entries = data.injuries || data.teams || [];
+    const myId = String(teamObj && teamObj.id);
+    const myName = ((teamObj && (teamObj.displayName || teamObj.name)) || "").toLowerCase();
+    const mine = entries.find((t) => String(t.team?.id) === myId) || entries.find((t) => {
+      const nm = (t.team?.displayName || t.team?.name || "").toLowerCase();
+      return nm && myName && (nm.includes(myName) || myName.includes(nm));
+    });
+    for (const inj of (mine && mine.injuries) || []) {
+      const status = inj?.status || inj?.type?.description || "";
+      const nm = inj?.athlete?.displayName || inj?.athlete?.fullName || "";
+      if (nm && isPlayerOut({ injuries: [{ status }] })) out.add(String(nm).toLowerCase());
+    }
+  } catch (e) { /* fail-open: no designations known */ }
+  return out;
+}
+const VOIDED_PICKS_KEY = "voidedpicks:v1";
+async function loadVoidedPickIds(kv) {
+  try {
+    const raw = await kv.get(VOIDED_PICKS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch (e) { return new Set(); }
+}
+async function markVoidedPick(kv, recordId) {
+  try {
+    const s = await loadVoidedPickIds(kv);
+    s.add(String(recordId));
+    await kv.put(VOIDED_PICKS_KEY, JSON.stringify([...s].slice(-200)), { expirationTtl: 172800 });
+  } catch (e) {}
+}
+async function revalidateOnePick(env, kv, rec) {
+  const f = (rec && rec.fields) || {};
+  const league = String(f["League"] || "");
+  const leagueKey = league.toUpperCase();
+  if (!REVALIDATED_LEAGUES[leagueKey]) return "skip";
+  const label = String(f["Bet Label"] || "");
+  const parts = label.split(/\s+vs\.?\s+/i);
+  if (parts.length < 2) return "skip";
+  const teamNames = [parts[0].trim(), parts.slice(1).join(" ").trim()];
+  if (!teamNames[0] || !teamNames[1]) return "skip";
+  const notes = String(f["Notes"] || "");
+  const writeup = notes.includes("---FULLREPLY---") ? notes.split("---FULLREPLY---")[1] : notes;
+  const universe = [];
+  const designatedByTeam = {};
+  for (const team of teamNames) {
+    const ros = await fetchTeamRosterRaw(league, team, env);
+    if (!ros) return "skip";
+    for (const p of ros.players || []) {
+      const nm = p.fullName || p.displayName || "";
+      if (nm) universe.push({ name: nm, team });
+    }
+    for (const p of ros.removedPlayers || []) {
+      if (p && p.name) universe.push({ name: p.name, team });
+    }
+    designatedByTeam[team] = await fetchDesignatedOutNames(ros.sportPath, ros.team, env);
+  }
+  const named = namedPlayersInWriteup(writeup, universe);
+  if (!named.length) return "clean";
+  const webEntries = named
+    .filter((p) => !(designatedByTeam[p.team] && designatedByTeam[p.team].has(p.name.toLowerCase())))
+    .map((p) => ({ name: p.name, team: p.team }));
+  let webOutNames = [];
+  if (webEntries.length) {
+    const web = await searchPlayersWebOut(webEntries, env, leagueKey, { fresh: true });
+    webOutNames = (web && web.outNames) || [];
+  }
+  let sheetOutNames = [];
+  if (leagueKey === "CBB") {
+    sheetOutNames = await fetchTipoffOutNames(named.map((p) => p.name), env);
+  }
+  const outs = revalidationOuts(named, designatedByTeam, webOutNames, sheetOutNames);
+  if (!outs.length) return "clean";
+  const target = airtableProviderTargets(env)[0];
+  if (!target || !target.baseId) return "skip";
+  const stamp = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date());
+  const vias = outs.map((o) => o.via).filter((v, i, a) => a.indexOf(v) === i).join(" and ");
+  const voidLine = `VOIDED ${stamp} ET — ${outs.map((o) => `${o.name} (${o.team})`).join(", ")} confirmed out by ${vias} after this pick was logged. The pick was pulled by the model's own pre-start revalidation.`;
+  const newNotes = notes.includes("---FULLREPLY---")
+    ? notes.replace("---FULLREPLY---", voidLine + "\n\n---FULLREPLY---")
+    : (notes ? notes + "\n\n" + voidLine : voidLine);
+  const patch = await patchBetRecord(env, target.baseId, rec.id, { Result: "Void", Notes: newNotes });
+  if (!patch || !patch.ok) return "skip";
+  await markVoidedPick(kv, rec.id);
+  try { await seedBetsReplicaFromAirtable(env); } catch (e) {}
+  console.warn(`[revalidation] VOIDED ${label} (${rec.id}): ${outs.map((o) => o.name).join(", ")} out`);
+  return "void";
+}
+async function runPickRevalidation(env, kv) {
+  const records = await loadBetsReplica(env);
+  if (!Array.isArray(records) || !records.length) return;
+  const now = Date.now();
+  const today = todayET();
+  const pending = records.filter((r) => {
+    const f = (r && r.fields) || {};
+    const res = String(f["Result"] || "").trim().toLowerCase();
+    if (res && res !== "pending") return false;
+    const ed = boardDateKey(f);
+    return ed && ed >= today;
+  });
+  if (!pending.length) return;
+  const starts = await resolvePickStarts(env, pending);
+  const due = [];
+  for (const r of pending) {
+    const f = r.fields || {};
+    const ms = startMsOf(starts, String(f["League"] || ""), String(f["Bet Label"] || ""), boardDateKey(f));
+    if (!ms || ms <= now || ms - now > REVALIDATE_WINDOW_MS) continue;
+    due.push({ r, ms });
+  }
+  due.sort((a, b) => a.ms - b.ms);
+  let checked = 0;
+  for (const item of due) {
+    if (checked >= REVALIDATE_MAX_PER_PASS) break;
+    const stampKey = `reval:v1:${item.r.id}`;
+    let last = 0;
+    try { last = Number(await kv.get(stampKey)) || 0; } catch (e) {}
+    const interval = item.ms - now <= 20 * 60 * 1000 ? 5 * 60 * 1000 : 15 * 60 * 1000;
+    if (now - last < interval) continue;
+    try { await kv.put(stampKey, String(now), { expirationTtl: 7200 }); } catch (e) {}
+    checked++;
+    try { await revalidateOnePick(env, kv, item.r); } catch (e) { console.error("pick revalidation failed:", item.r && item.r.id, e.message); }
+  }
+}
+// === PRE-START PICK REVALIDATION (END) ===
 async function runAlertPass(env) {
   const kv = replicaKv(env);
   if (!kv) return;
@@ -23476,6 +23731,7 @@ async function runAlertPass(env) {
     runGameAlertChecks(env, kv).catch((err) => console.error("gamealert pass failed:", err.message)),
     runFollowAlertChecks(env, kv).catch((err) => console.error("followalert pass failed:", err.message))
   ]);
+  try { await runPickRevalidation(env, kv); } catch (err) { console.error("pick revalidation pass failed:", err.message); }
   try { await runPickHoldRelease(env, kv); } catch (err) { console.error("pick hold release failed:", err.message); }
   try { await runDripQueue(env, kv); } catch (err) { console.error("drip pass failed:", err.message); }
   try { await flushAlertBundles(env, kv); } catch (err) { console.error("bundle flush failed:", err.message); }
