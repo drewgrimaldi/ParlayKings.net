@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 1:35 PM ET',
+    title: 'NEWS SEARCH WIDENED TO THE WHOLE PLAYING POOL',
+    notes: `Drew's question (2027-01-01): with the roster constructed from who is playing, does the key-player news search still need to be as narrow — or would general team knowledge help more? His call: "whatever is more helpful." Freedom's answer, shipped here: both widenings at once. WHAT CHANGED: the wrapper now adds EVERY player in both constructed pools to the news search (previously only the priced player, plus — since this morning — football's featured RB and top pass catcher, plus MLB probables and soccer stars). The search's remaining job is the one class the construction cannot see: the player who played all week and is out tonight (Zion Williamson played December 30 and was ruled out the next afternoon; his participation evidence says playing). A hard-out story naming any pool player now marks him out of the pool before the Monte Carlo, with the same replacement determination as a priced player's out. PROTECTIONS AT POOL SCALE: a league feed covers every team, and the same full name can belong to another club's player, so a pool player's hit counts only when the story also names his team (new teamMentionTokens: full name, nickname, leading place name); and pool stories are OUT-ONLY — a softer story (questionable, game-time decision) about a pool player never reaches the writer's context, so widening the net does not flood the writeup. The priced/featured/probable/star names keep the original behavior exactly, questionable stories included. Soccer's gate rosters widen its search the same way. Fail-open throughout, as before: no feed, no story, no action. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the construction. Covered by tests/news-search-widening.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 1:10 PM ET',
     title: 'ROSTER CONSTRUCTED FROM WHO IS PLAYING — NOT A FILTER',
     notes: `Drew's order, restated 2027-01-01 12:34 PM ET, verbatim: "Every sport that has a roster needs to be on the active playing roster for that game. Not a filter that filters out players. We just want a roster of exactly who is playing in the game." The 12:05 PM build shipped a FILTER — the full ESPN roster with non-participants marked Out — and was reported as his order. It was not. This build replaces it with the construction he ordered. HOW IT WORKS NOW: inside fetchTeamRosterRaw (the single source every consumer reads — simulation pool, key-player selection, skill factors, bundled rosters, writeups), for NFL, CFB, NBA, WNBA, CBB, NHL and MLB the pool is BUILT by the new buildPlayingPool: a player is in the pool only if his athlete id is in the playing evidence — the set of players who recorded a statistic in the team's last three completed games' box scores (MLB: last six, so a full turn of the pitching rotation is inside the evidence). Nobody outside that set exists for the Monte Carlo. FAIL-CLOSED, replacing the gate's fail-open: if the playing evidence cannot be fetched or comes back empty, fetchTeamRosterRaw returns null and the game declines — no roster, no simulation (the standing 2026-11-28 rule) — instead of falling back to the full roster. Designations still apply on top of the constructed pool: a participant carrying an Out or Injured Reserve designation, or named out by the news search or the operator, is dropped, and removedPlayers now reports everyone on the fetched roster who is not in the final pool, so the replacement machinery sees a factored player who vanished. NHL GOALIE: the confirmed starting goalie is priced on the confirmed factor fetched by athlete id from the league's probables announcement even when he is outside the three-game window — absence from the constructed pool no longer marks him unavailable (Laurent Brossoit, 2027-01-01: confirmed for Anaheim, priced wrong twice because he is not on ESPN's roster endpoint at all); news-out and designation-out still swap or decline as before. MLB's probable pitcher already comes from the scoreboard probables payload, not the pool, and is unaffected; the rotation-replacement search now draws from the constructed pool. SOCCER NOT COVERED, stated plainly: this worker carries a single soccer path (eng.1) and its priced stars come from football-data.org scorer lists, which carry no ESPN athlete ids — there is no ESPN roster pool in the soccer sim to construct. Team news, the replacement layer, and the morning scans remain soccer's nets, as before. KNOWN TRADEOFFS, accepted in Drew's direction: a player returning from a three-game-plus absence for this game is not in the constructed pool (the replacement machinery prices his fill-in); a team with no completed games yet declines; a skill player who appeared without recording a statistic three games running falls out (rare inside a three-game window). Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor. Covered by tests/roster-construction.test.js. Model stays 1.7.2.`,
@@ -12609,21 +12615,46 @@ function keyPlayerOutSignal(text) {
   const t = String(text || "");
   return KEY_PLAYER_OUT_PATTERNS.some((re) => re.test(t));
 }
-function selectKeyPlayerStories(articles, names, perPlayerLimit = 2) {
+function teamMentionTokens(teamName) {
+  // Pure (testable): the strings a story would use for this team — the
+  // full name, the nickname (last word), and for three-plus-word names
+  // the leading place name ("New Orleans" from "New Orleans
+  // Pelicans"). Used to team-scope pool-wide news hits.
+  const clean = String(teamName || "").trim().toLowerCase();
+  if (!clean) return [];
+  const words = clean.split(/\s+/);
+  const tokens = [clean];
+  if (words.length >= 2) tokens.push(words[words.length - 1]);
+  if (words.length >= 3) tokens.push(words.slice(0, 2).join(" "));
+  return [...new Set(tokens)].filter((t) => t.length >= 4);
+}
+function selectKeyPlayerStories(articles, names, perPlayerLimit = 2, optsIn) {
+  const opts = optsIn || {};
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const out = [];
+  const poolSet = (opts && opts.poolNames) || null;
+  const tokensByName = (opts && opts.teamTokensByName) || {};
   for (const name of Array.isArray(names) ? names : []) {
     const full = String(name || "").trim();
     if (!full) continue;
     // Letter-boundary match (not \b) so names ending in punctuation —
     // "Silas Demary Jr." — still match the text that names them.
     const re = new RegExp(`(?<![A-Za-z])${esc(full)}(?![A-Za-z])`, "i");
+    const isPool = !!poolSet && poolSet.has(full.toLowerCase());
+    const tokens = isPool ? (tokensByName[full.toLowerCase()] || []) : [];
     const hits = [];
     for (const a of Array.isArray(articles) ? articles : []) {
       const headline = a && a.headline ? String(a.headline) : "";
       const desc = a && a.description ? String(a.description) : "";
       const cats = (a && Array.isArray(a.categories) ? a.categories : []).map((c) => (c && c.description) || "").join(" ");
       if (!headline || !re.test(`${headline} ${desc} ${cats}`)) continue;
+      if (isPool) {
+        // A league feed covers every team: at pool scale, the same
+        // full name can belong to another club's player. A pool hit
+        // counts only when the story also names his team.
+        const hay = `${headline} ${desc} ${cats}`.toLowerCase();
+        if (!tokens.some((t) => t && hay.includes(t))) continue;
+      }
       // The out signal must attach to THIS player: the headline counts
       // when it names him; in the description, the signal has to share
       // a sentence with his name, so a teammate's injury in the next
@@ -12644,14 +12675,21 @@ function selectKeyPlayerStories(articles, names, perPlayerLimit = 2) {
       hits.push({ name: full, headline, desc, when: isFinite(when) ? when : 0, out: isOut });
     }
     hits.sort((x, y) => (Number(y.out) - Number(x.out)) || (y.when - x.when));
-    out.push(...hits.slice(0, perPlayerLimit));
+    if (isPool) {
+      // POOL-WIDE SEARCH (Drew's order, 2027-01-01): a pool player's
+      // story counts only when it reports him OUT — anything softer is
+      // noise at pool scale, and the writer's context stays clean.
+      out.push(...hits.filter((h) => h.out).slice(0, 1));
+    } else {
+      out.push(...hits.slice(0, perPlayerLimit));
+    }
   }
   return out;
 }
 function formatKeyPlayerStories(stories) {
   if (!stories || !stories.length) return "";
   const lines = stories.map((s) => `- ${s.name}: ${s.headline}${s.desc ? ` — ${s.desc}` : ""}`);
-  return `KEY PLAYER NEWS (current coverage on the key players this simulation prices through, searched live BEFORE the simulation ran):\n${lines.join("\n")}\nIf any story above reports one of these players OUT, he was removed from the simulation's player pool before the Monte Carlo ran and his replacement was searched, researched, and priced into the Monte Carlo in his place — the REPLACEMENTS section of the simulation output names who was priced in. Do not name the out player in the writeup. If a story reports one of these players questionable, doubtful, or a game-time decision, do not build the writeup around him as the engine of his team — feature the next man up from the roster instead.`;
+  return `KEY PLAYER NEWS (current coverage on the players in this matchup's playing pool, searched live BEFORE the simulation ran):\n${lines.join("\n")}\nIf any story above reports one of these players OUT, he was removed from the simulation's player pool before the Monte Carlo ran and his replacement was searched, researched, and priced into the Monte Carlo in his place — the REPLACEMENTS section of the simulation output names who was priced in. Do not name the out player in the writeup. If a story reports one of these players questionable, doubtful, or a game-time decision, do not build the writeup around him as the engine of his team — feature the next man up from the roster instead.`;
 }
 // REPLACEMENT DETERMINATION (Drew's order, 2026-12-31, ~4:44 PM ET:
 // "If the key player is OUT then the replacement needs to be searched
@@ -12721,7 +12759,8 @@ function formatReplacementLine(records) {
   const lines = records.map((r) => `- ${r.team}: ${r.out} is OUT — replacement determined and priced into the simulation: ${r.in}${r.statLabel ? ` (${r.statLabel}: ${r.value})` : ""} — ${r.basis}.`);
   return `\nREPLACEMENTS (key players ruled out before the simulation; each replacement was searched in current coverage, researched on his own current-season numbers, and priced into the Monte Carlo in the out player's place):\n${lines.join("\n")}\nFeature the replacement in that role in the writeup. Do not present an out player as playing.`;
 }
-async function fetchKeyPlayerResearch(league, names, env = {}) {
+async function fetchKeyPlayerResearch(league, names, env = {}, optsIn) {
+  const opts = optsIn || {};
   try {
     const clean = [...new Set((Array.isArray(names) ? names : []).map((n) => String(n || "").trim()).filter(Boolean))];
     if (!clean.length) return { text: "", outNames: [], stories: [], replacementMentions: {} };
@@ -12730,7 +12769,7 @@ async function fetchKeyPlayerResearch(league, names, env = {}) {
     if (!path) return { text: "", outNames: [], stories: [], replacementMentions: {} };
     const articles = await fetchEspnLeagueNewsArticles(path, env);
     if (!articles) return { text: "", outNames: [], stories: [], replacementMentions: {} };
-    const stories = selectKeyPlayerStories(articles, clean, 2);
+    const stories = selectKeyPlayerStories(articles, clean, 2, opts);
     const outNames = [...new Set(stories.filter((s) => s.out).map((s) => s.name))];
     // REPLACEMENT SEARCH (Drew's order, 2026-12-31): the same coverage
     // that reports the key player out often names who fills in. Extract
@@ -12831,8 +12870,38 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
         if (stars && stars.starA && stars.starA.name) keyNames.push({ name: String(stars.starA.name).trim(), team: args.teamA });
         if (stars && stars.starB && stars.starB.name) keyNames.push({ name: String(stars.starB.name).trim(), team: args.teamB });
       }
+      // POOL-WIDE NEWS SEARCH (Drew's order, 2027-01-01 — "whatever is
+      // more helpful"): with the pool constructed from who is playing,
+      // the search no longer guards a narrow featured list — every
+      // player in both constructed pools is searched, because the
+      // class it still has to catch is the player who played all week
+      // and is out tonight (Zion Williamson, 2026-12-31: played
+      // December 30, ruled out the next afternoon — participation
+      // evidence cannot see him). Pool hits are team-scoped and
+      // out-only inside selectKeyPlayerStories, so a same-named player
+      // on another club cannot mark this team's man out, and softer
+      // stories about pool players never reach the writer's context.
+      // The priced/featured/probable/star names above keep the
+      // original behavior, questionable stories included.
+      const seenKey = new Set(keyNames.map((k) => k.name.toLowerCase()));
+      const poolNames = new Set();
+      const teamTokensByName = {};
+      for (const [gate, teamName] of [[gateA, args.teamA], [gateB, args.teamB]]) {
+        const tokens = teamMentionTokens(teamName);
+        for (const p of (gate && Array.isArray(gate.players) ? gate.players : [])) {
+          const nm = String((p && (p.fullName || p.displayName)) || "").trim();
+          if (!nm) continue;
+          const lk = nm.toLowerCase();
+          if (!seenKey.has(lk)) {
+            keyNames.push({ name: nm, team: teamName });
+            seenKey.add(lk);
+            poolNames.add(lk);
+            teamTokensByName[lk] = tokens;
+          }
+        }
+      }
       if (keyNames.length) {
-        const kp = await fetchKeyPlayerResearch(args.league, keyNames.map((k) => k.name), env);
+        const kp = await fetchKeyPlayerResearch(args.league, keyNames.map((k) => k.name), env, { poolNames, teamTokensByName });
         keyPlayerNewsText = kp.text;
         args.keyPlayerOutNames = mergeOutNames(args.keyPlayerOutNames, kp.outNames);
         if (args.keyPlayerOutNames.length) {
