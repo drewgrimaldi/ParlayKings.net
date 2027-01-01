@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 12:10 PM ET',
+    title: 'PLAYING-ROSTER GATE — ONLY PLAYERS WHO ARE PLAYING REACH THE MONTE CARLO',
+    notes: `Drew's order, restated 2027-01-01 at noon after the Cotton Bowl came back wrong a second time: the Monte Carlo must run on a roster of who is playing that day — "otherwise the Monte Carlo loop makes no fucking sense." He had given this order before (the 2026-11-27 availability pool was supposed to be it) and Freedom built the negative version instead: the full roster minus the players ESPN's injury feed marks Out or Injured Reserve. That version keeps every player the feed stays silent on, and the feed stays silent on exactly the players who keep burning the board — healthy scratches, bowl opt-outs, and players whose teams' injury feeds are simply empty. On 2027-01-01 it kept Iowa RB Kamari Moulton (out since October, on the official CFP availability report) through two runs, because ESPN's roster entry for him carries no designation and ESPN's team-injuries feed for Iowa was empty. THE GATE, AS ORDERED: inside fetchTeamRosterRaw — the single source every consumer reads (simulation pool, key-player selection, skill factors, bundled rosters, writeups) — a new playing-roster gate now runs before the pool is built for NFL, CFB, NBA, WNBA and CBB. It fetches the team's last three completed games (team schedule, merged across season types) and those games' box scores, and builds the set of players who actually appeared. A gated player who appears in none of them is marked Out on his roster entry, so the existing pool drop removes him and the replacement machinery prices the man actually playing. Football gates the priced/featured positions (QB, RB, WR, TE, K); basketball gates the whole roster — anyone who plays records a statistic. Verified against the live case before shipping: Iowa's last three completed games (Dec 19 playoff, final two regular-season games) list 35 Hawkeyes in their box scores — L.J. Phillips Jr. and Hank Brown among them; Kamari Moulton is not in any of the three, so the gate removes him by itself, no operator list needed. Fail-open: if the schedule or box scores cannot be fetched, the gate does nothing and the pool behaves as before — it never declines a game on missing data. NOT COVERED, stated plainly: NHL (the priced player is the goalie, and a goalie who played all week can still be replaced by a confirmed starter the box scores cannot know — that hole is a confirmed-starter source, a separate build), MLB (probables come from the game preview, not the roster pool), and soccer (its stars run on a different path; team news remains its net). Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor. Covered by tests/playing-roster-gate.test.js. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 11:45 AM ET',
     title: 'FEATURED PLAYERS SEARCHED + OPERATOR OUTS + ESPN CACHE CLEARED',
     notes: `Drew's orders (2027-01-01, late morning, after the Cotton Bowl failure): the key players were supposed to be searched — running backs included; clear the cache so a rerun cannot bring the same data back; and get a clean rerun on Notre Dame. What happened that morning: the 5:30 AM run-all logged Iowa vs Notre Dame with a writeup that featured Iowa RB Kamari Moulton three times as the Hawkeyes' ground-game engine. Moulton has been out since October (upper-body surgery, season-ending) and was listed OUT on the official College Football Playoff availability report (Dec 30, updated Dec 31, final Jan 1) — but the key-player news search never covered him, because it searched only the player the simulation PRICES, and in football that is the quarterback alone (getKeyPlayerFactor's football branch). ESPN's roster feed listed Moulton with no designation and ESPN's team-injuries feed was empty for both teams, so he also passed the roster gate unmarked and the writer picked him off the bundled roster list over L.J. Phillips Jr., who has started the last six games. Freedom's 6:40 AM writeup scan caught it and the record was deleted before kickoff, leaving the game off the board. THREE CHANGES. (1) FEATURED PLAYERS ARE SEARCHED: new getFeaturedFootballPlayers identifies each football team's featured skill players from the gated roster by current-season usage — the RB with the most carries and the WR/TE with the most receptions — and the wrapper adds them to the key-player news search alongside the QB, so a hard-out signal on a featured back or receiver marks him out of the pool and out of the writer's roster exactly like a QB out (names only; the sim still prices no RB/WR factor, untouched). (2) OPERATOR-CONFIRMED OUTS: run_matchup_simulation accepts a new optional knownOutPlayers array — names the operator verified OUT on an official availability report the live feeds do not carry (the CFP report is the standing example). The wrapper merges them (new mergeOutNames) into keyPlayerOutNames BEFORE the core runs, so each is marked out inside fetchTeamRosterRaw before the pool is built, and an OPERATOR-CONFIRMED OUT block in the writer's context names them as never to be featured as playing. This is the route for outs that exist only on official reports: the operator (Freedom) verifies the names against the report, the worker prices the game without them. (3) ESPN CACHE CLEARED: the worker's ESPN response cache (caches.default, keyed by raw URL) and the league news-feed cache move to a versioned key namespace (new ESPN_CACHE_EPOCH, bumped to 2027-01-01-a; cache keys are now sam-tool-cache.internal URLs carrying the epoch). Every previously cached ESPN response is orphaned by the move — never matched again, expiring on its own TTL — so a rerun fetches live data instead of serving what an earlier run cached. The live fetch URLs are unchanged. Untouched: the simulation math, SCORING_MODEL.stdDev, CONSERVATISM_SHRINKAGE 0.40, band calibration, the shaves, the market anchor, the roster pool rule. Covered by tests/featured-player-search.test.js. Model stays 1.7.2.`,
@@ -3537,6 +3543,94 @@ function dropUnavailablePlayers(players) {
   if (!Array.isArray(players)) return players;
   return players.filter((p) => !isRosterIrDesignated(p) && !isPlayerOutStatus(p));
 }
+function recentCompletedEventIdsFromSchedules(scheduleDatas, count = 3) {
+  // Pure (testable): merge team-schedule payloads (ESPN's site API splits
+  // a season across season types, so a caller may pass several), keep the
+  // completed events, newest first, and return up to `count` event ids.
+  const byId = new Map();
+  for (const data of Array.isArray(scheduleDatas) ? scheduleDatas : []) {
+    for (const e of (data && data.events) || []) {
+      if (e && e.id != null) byId.set(String(e.id), e);
+    }
+  }
+  const done = [...byId.values()].filter((e) => {
+    const t = e && e.competitions && e.competitions[0] && e.competitions[0].status && e.competitions[0].status.type;
+    return !!(t && t.completed);
+  });
+  done.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  return done.slice(0, count).map((e) => String(e.id));
+}
+function extractBoxscorePlayerIds(summaryData, teamId) {
+  // Pure (testable): the set of athlete ids that recorded a statistic for
+  // this team in one game's box score — the players who actually played
+  // in that game, per the game's own record.
+  const ids = new Set();
+  const players = (summaryData && summaryData.boxscore && summaryData.boxscore.players) || [];
+  for (const entry of players) {
+    if (!entry || String(entry.team?.id) !== String(teamId)) continue;
+    for (const stat of entry.statistics || []) {
+      for (const a of stat.athletes || []) {
+        const id = a && a.athlete && a.athlete.id;
+        if (id != null) ids.add(String(id));
+      }
+    }
+  }
+  return ids;
+}
+var PLAYING_GATE_LEAGUES = { NFL: true, CFB: true, NBA: true, WNBA: true, CBB: true };
+var PLAYING_GATE_FOOTBALL_POSITIONS = { QB: true, RB: true, WR: true, TE: true, K: true, PK: true };
+function applyPlayingGate(pool, playingIds, leagueKey) {
+  // Pure (testable): mark every gated player who did NOT appear in the
+  // team's recent box scores as Out on his roster entry, so the pool
+  // drop removes him before the Monte Carlo — or any consumer of the
+  // roster — can price or name him. Football gates the priced/featured
+  // positions (QB/RB/WR/TE/K); basketball gates the whole roster (anyone
+  // who plays records a statistic). A player already marked out is left
+  // as he is. Fail-open by contract: callers pass null when the recent
+  // box scores could not be fetched, and then nothing is marked.
+  if (!Array.isArray(pool) || !playingIds || !playingIds.size) return pool;
+  const football = leagueKey === "NFL" || leagueKey === "CFB";
+  for (const p of pool) {
+    if (!p || isPlayerOut(p)) continue;
+    if (football) {
+      const pos = (p.position && p.position.abbreviation) || "";
+      if (!PLAYING_GATE_FOOTBALL_POSITIONS[pos]) continue;
+    }
+    if (!playingIds.has(String(p.id))) p.injuries = [{ status: "Out" }];
+  }
+  return pool;
+}
+async function fetchRecentPlayingIds(path, teamId, env = null) {
+  // PLAYING-ROSTER GATE data (Drew's order, 2027-01-01): the set of
+  // athlete ids who actually appeared for this team in its last three
+  // completed games, taken from those games' own box scores. Returns
+  // null on any failure (fail-open — the gate then does nothing).
+  try {
+    const datas = [];
+    const first = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${teamId}/schedule`, {}, { env });
+    if (first && first.ok) datas.push(await first.json());
+    let eventIds = recentCompletedEventIdsFromSchedules(datas, 3);
+    if (eventIds.length < 3) {
+      for (const st of ["2", "3"]) {
+        const res = await fetchEspnWithRetry(`https://site.web.api.espn.com/apis/site/v2/sports/${path}/teams/${teamId}/schedule?seasontype=${st}`, {}, { env });
+        if (res && res.ok) datas.push(await res.json());
+      }
+      eventIds = recentCompletedEventIdsFromSchedules(datas, 3);
+    }
+    if (!eventIds.length) return null;
+    const playing = new Set();
+    for (const eid of eventIds) {
+      const sumRes = await fetchEspnWithRetry(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${eid}`, {}, { env, cacheable: false });
+      if (!sumRes || !sumRes.ok) continue;
+      const sum = await sumRes.json();
+      for (const id of extractBoxscorePlayerIds(sum, teamId)) playing.add(id);
+    }
+    return playing.size ? playing : null;
+  } catch (err) {
+    console.error("Playing-roster gate fetch failed:", err.message);
+    return null;
+  }
+}
 function rosterIrPlayers(rosterData, nowMs = Date.now()) {
   const out = [];
   const groups = (rosterData && rosterData.athletes) || [];
@@ -4162,6 +4256,27 @@ async function fetchTeamRosterRaw(league, team, env = null, newsOutNames = null)
       }
     } catch (err) {
       console.error(`Roster injury attach failed for "${team}" (${league}):`, err.message);
+    }
+    // PLAYING-ROSTER GATE (Drew's order, 2027-01-01): the pool the
+    // Monte Carlo runs on is the roster of who is PLAYING. A gated
+    // player who did not appear in any of this team's last three box
+    // scores is not playing in this game — whatever his roster entry
+    // or the injury feed says — and is marked Out here, before the
+    // pool is built, so no consumer (key-player selection, skill
+    // factors, bundled rosters, writeups) can price or name him. This
+    // is the gate that catches the player the injury feed never marks:
+    // on 2027-01-01 ESPN's team-injuries feed was empty for both Cotton
+    // Bowl teams while Iowa's starting back had been out since October,
+    // and the old pool — full roster minus feed-marked outs — kept him.
+    // Fail-open: if the recent box scores cannot be fetched, the pool
+    // behaves exactly as before.
+    if (PLAYING_GATE_LEAGUES[key]) {
+      try {
+        const playingIds = await fetchRecentPlayingIds(path, matched.id, env);
+        if (playingIds) applyPlayingGate(pool, playingIds, key);
+      } catch (err) {
+        console.error(`Playing-roster gate failed for "${team}" (${league}):`, err.message);
+      }
     }
     // REPLACEMENT DETERMINATION (2026-12-31): report who the
     // availability pool dropped in this call (Out / Injured Reserve,
