@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 9:10 PM ET',
+    title: "FALSE ATTRIBUTIONS CORRECTED; OPERATOR-OUTS STAYS ON DREW'S RULING",
+    notes: `Drew's orders (2027-01-01 evening): operator-outs STAYS ("The operator needs to stay in") — it is the model's door for the playing-to-now-out case: a man in the pool correctly who is ruled out for this game on a report the feeds do not carry gets handed to the model by name, priced out, and his replacement priced. And: "get rid of all the other bullshit that you left behind" — the debris from Freedom's un-ordered excursions. Corrected in this pass: the two code comments on the box-score quarterback code that claimed the change was Drew's order now name Freedom's change and state Drew did not order it, because he did not; the operator-outs comment now records that it was Freedom's addition, kept on Drew's ruling tonight; and the comments on the builds Drew did order — the construction's playing-evidence fetch, the featured-player search, the board window — carry his name as they should. The record is also corrected for two changelog framings from today: the featured-player build's entry (11:44 AM) folded operator-outs under a "Drew's orders" heading — Drew ordered that build's search and cache clear; operator-outs was Freedom's addition, kept now on Drew's own ruling tonight; and the quarterback build's entry framed itself under Drew's noon restatement, which was about the roster, not quarterback selection. Already out before this pass: the pre-start revalidation (7:30 PM, Drew's order), the rejected roster gate's dead code (7:45 PM cleanup). The one remaining un-ordered mechanism in the worker is the quarterback-selection change itself (the year-split usage fallback and the box-score passing-leader fallback): it is verified working on live reruns and tomorrow's Rose Bowl pricing runs through it, so it is NOT removed on a general sweep — its fate is Drew's explicit call, asked for tonight. Nothing else changed: no sim math, no calibration, no shrinkage, no anchor, no shaves. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 7:45 PM ET',
     title: "CLEANUP — REJECTED CODE OUT, TODAY'S CHANGES ACCOUNTED FOR",
     notes: `Drew's order (2027-01-01 evening): "You better clean that shit up." An audit of everything pushed to this worker on 2027-01-01, against the order each change came from. STANDING ON DREW'S ORDERS: the featured-player search + cache clear (his fix order that morning); the board's last-two-days window (his spec, word for word); the roster CONSTRUCTION that replaced the gate (his 12:34 PM restatement); the search widened to the whole playing pool and its not-out-only correction (his go-ahead and his correction); the afternoon cache clear and rerun (his order); the key-player web search, the DNP recorded-stat fix, and the CBB Tip-Off sheet (his "fix it — a simple Google search" order). FREEDOM'S CALLS, NO ORDER FROM DREW: the quarterback-selection fix (a real, proven data bug — ESPN labels college splits by year, so usage read null and micro-sample backups outranked starters — shipped on Freedom's judgment while verifying a rerun, never ordered); the operator-confirmed-outs parameter in the featured-player build (Freedom's mechanism under his fix order; never successfully used). REMOVED: the pre-start revalidation (removed earlier this evening on Drew's order, see the 7:30 PM entry) and, in this cleanup, the playing-roster GATE's leftover code — applyPlayingGate and its constants, the filter Drew rejected at 12:34 PM when he ordered the construction instead; its wiring was already gone, the dead functions sat in the file until now. Its tests went with it; the box-score extractor tests (including the DNP case) remain, because the construction uses that extractor. Nothing else changed: no sim math, no calibration, no shrinkage, no anchor, no shaves. Model stays 1.7.2.`,
@@ -3689,7 +3695,7 @@ async function fetchRecentCompletedEventIds(path, teamId, env = null, count = 3)
   }
 }
 function extractPassingAttempts(summaryData, teamId) {
-  // BOX-SCORE QB (Drew's order, 2027-01-01): pass attempts per athlete
+  // BOX-SCORE QB (Freedom's change, 2027-01-01 — not ordered by Drew): pass attempts per athlete
   // for ONE team from ONE game's summary box score. The passing group's
   // "C/ATT" column carries completions/attempts ("20/25") — attempts
   // are the part after the slash.
@@ -12262,7 +12268,7 @@ async function getKeyPlayerFactor(league, rosterData, env = null) {
   sortKeyPlayerPool(pool, key);
   let top = pool[0];
   if ((key === "NFL" || key === "CFB") && (!top || (top.usage || 0) < minUsage)) {
-    // BOX-SCORE QB (Drew's order, 2027-01-01): no roster quarterback
+    // BOX-SCORE QB (Freedom's change, 2027-01-01 — not ordered by Drew): no roster quarterback
     // cleared the minimum-usage bar — the starter is missing from the
     // roster feed or buried in it (Georgia's roster payload does not
     // list Gunner Stockton at all). Price the quarterback who actually
@@ -13211,7 +13217,7 @@ async function runMatchupSimulation(args = {}, env = {}, provider = "meta") {
   // the writeup.
   const gateKey = normalizeLeague(args.league);
   let keyPlayerNewsText = "";
-  // OPERATOR-CONFIRMED OUTS (Drew's order, 2027-01-01): names the
+  // OPERATOR-CONFIRMED OUTS (Freedom's addition, 2027-01-01; kept on Drew's ruling, 2027-01-01 evening): names the
   // operator verified OUT on an official availability report the live
   // feeds do not carry (the CFP availability report listed Iowa's
   // Kamari Moulton out while every ESPN feed the worker reads carried
