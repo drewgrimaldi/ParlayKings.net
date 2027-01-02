@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 9:30 PM ET',
+    title: "UFC 70+ SHAVE IMPLEMENTED — APPROVED DECEMBER 6TH, MISSING UNTIL TONIGHT",
+    notes: `Drew's order (2027-01-01 evening): "Everything before 'waiting on you' should have been done." First item closed: the UFC calibration shave Drew approved on 2026-12-06 and Freedom verified missing from the code on 2026-12-30. UFC published confidence now takes a down-only shave of 3 points at 70% or above, applied after band calibration and before the 80+ band cap — the same construction as the NBA shave (approved 2026-12-02, implemented 2026-12-30): down-only, floor 51, exact-50 untouched, 50s and 60s bands untouched because no shave was approved for them, market-anchor picks unaffected in effect because the logger's anchor gate sets their logged confidence after this runs. Nothing else changed: no sim math, no shrinkage, no other league's shave, no anchor change. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 9:18 PM ET',
     title: "QUARTERBACK FIX LABELS CORRECTED — IT WAS DREW'S ORDER",
     notes: `Drew's ruling (2027-01-01 evening): the quarterback-selection fix was his order — he directed it repeatedly, and it has been deployed and live since the 12:14 PM run on 2027-01-01 (Stockton priced for Georgia, Manning for Texas). The two code comments changed at 9:10 PM tonight to read "not ordered by Drew" were wrong and now read "(Drew's order, 2027-01-01)" again; the 9:10 PM entry's framing of the quarterback change as un-ordered and awaiting a ruling is superseded by this entry. The fix itself is unchanged: college usage splits are year-labeled, so a quarterback's attempts now fall back to the newest year split, and when no roster quarterback clears the usage bar the model prices the quarterback who actually threw the passes in the team's last three box scores, on his own numbers. Nothing else changed: operator-outs stays as recorded at 9:10 PM, no sim math, no calibration, no shrinkage, no anchor, no shaves touched. Model stays 1.7.2.`,
@@ -17820,6 +17826,25 @@ function applyNbaCalibrationShave(confidencePct) {
   return confidencePct;
 }
 __name(applyNbaCalibrationShave, "applyNbaCalibrationShave");
+const UFC_CALIBRATION_SHAVE_70PLUS_PTS = 3;
+function applyUfcCalibrationShave(confidencePct) {
+  // UFC calibration shave (approved by Drew 2026-12-06; implemented
+  // 2027-01-01 on Drew's order that night — the approved-but-missing
+  // gap Freedom verified on 2026-12-30): UFC published confidence
+  // takes a down-only shave of 3 points at 70% or above, after band
+  // calibration and before the 80+ band cap, mirroring the NBA shave.
+  // The 50s and 60s bands are untouched — no shave was approved for
+  // them. Down-only by construction: it can only lower a number,
+  // never raise one. The floor is 51 — a logged pick must stand on a
+  // side — and exact-50 is untouched (the 50/50 rule owns it).
+  // Market-anchor picks are not shaved in effect: the logger's
+  // anchor gate sets their logged confidence to the market's implied
+  // price after this runs.
+  if (typeof confidencePct !== "number" || confidencePct <= 50) return confidencePct;
+  if (confidencePct >= 70) return Math.max(51, confidencePct - UFC_CALIBRATION_SHAVE_70PLUS_PTS);
+  return confidencePct;
+}
+__name(applyUfcCalibrationShave, "applyUfcCalibrationShave");
 const TOP_BAND_CONFIDENCE_CAP_PCT = 79;
 function applyTopBandConfidenceCap(confidencePct) {
   // 80+ band cap (2026-10-28): the trailing-30d calibration review found
@@ -25925,6 +25950,14 @@ ${sim.why}`;
           const shavedConfidence = applyNbaCalibrationShave(preShave);
           if (shavedConfidence !== preShave) {
             console.log(`NBA calibration shave: ${actualProvider} confidence ${preShave}% -> ${shavedConfidence}%`);
+            pick.confidence = shavedConfidence;
+          }
+        }
+        if (pick && !isFiftyFiftyWinner(pick.winner) && typeof pick.confidence === "number" && normalizeLeague(pick.league) === "UFC") {
+          const preShave = pick.confidence;
+          const shavedConfidence = applyUfcCalibrationShave(preShave);
+          if (shavedConfidence !== preShave) {
+            console.log(`UFC calibration shave: ${actualProvider} confidence ${preShave}% -> ${shavedConfidence}%`);
             pick.confidence = shavedConfidence;
           }
         }
