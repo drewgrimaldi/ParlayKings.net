@@ -46,30 +46,7 @@ check('collects only the target team', ids.has('5089314') && ids.has('5155048') 
 check('a DNP listing (empty stat line) does NOT count as playing', !ids.has('777'));
 check('empty on junk', extractIds(null, '2294').size === 0 && extractIds({}, '2294').size === 0);
 
-// --- applyPlayingGate ---
-const isPlayerOut = eval('(' + extractFn('isPlayerOut') + ')');
-const PLAYING_GATE_FOOTBALL_POSITIONS = { QB: true, RB: true, WR: true, TE: true, K: true, PK: true };
-const applyGate = eval('(' + extractFn('applyPlayingGate') + ')');
-const mk = (id, pos) => ({ id, position: { abbreviation: pos }, injuries: [] });
-const playing = new Set(['qb1', 'rb1', 'wr1', 'g1']);
-const fbPool = [mk('qb1', 'QB'), mk('rbX', 'RB'), mk('rb1', 'RB'), mk('wr1', 'WR'), mk('deX', 'DE')];
-applyGate(fbPool, playing, 'CFB');
-check('football: absent RB is marked out (the Moulton case)', isPlayerOut(fbPool[1]));
-check('football: playing QB/RB/WR stay in', !isPlayerOut(fbPool[0]) && !isPlayerOut(fbPool[2]) && !isPlayerOut(fbPool[3]));
-check('football: non-gated positions untouched', !isPlayerOut(fbPool[4]));
-const bbPool = [mk('g1', 'G'), mk('gX', 'G'), mk('cX', 'C')];
-applyGate(bbPool, playing, 'NBA');
-check('basketball: whole roster gated', !isPlayerOut(bbPool[0]) && isPlayerOut(bbPool[1]) && isPlayerOut(bbPool[2]));
-const alreadyOut = [{ id: 'z', position: { abbreviation: 'RB' }, injuries: [{ status: 'Questionable' }] }];
-applyGate(alreadyOut, playing, 'CFB');
-check('a non-out designation is replaced only for gated absentees', alreadyOut[0].injuries[0].status === 'Out');
-const noopPool = [mk('rbX', 'RB')];
-applyGate(noopPool, null, 'CFB');
-applyGate(noopPool, new Set(), 'CFB');
-check('fail-open: null or empty playing set marks nothing', !isPlayerOut(noopPool[0]));
-
 // --- wiring pins ---
-check('gate leagues constant present', src.includes('PLAYING_GATE_LEAGUES'));
 check('fetchRecentPlayingIds defined', src.includes('async function fetchRecentPlayingIds('));
 check('gate fetches box scores via summary endpoint', src.includes('/summary?event=${eid}'));
 check('construction wired inside fetchTeamRosterRaw before the pool drop',
