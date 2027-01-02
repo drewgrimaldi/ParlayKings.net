@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 9:35 PM ET',
+    title: "ANCHOR NAME GUARD: A SHARED NICKNAME ALONE NO LONGER MATCHES",
+    notes: `Drew's order (2027-01-01 evening, closing the list from that night's accounting). The market anchor's name matcher (oddsNameMatches) fell back to comparing only the last word of each name — the nickname — so two different schools sharing a nickname matched each other: Arizona Wildcats counted as Kentucky Wildcats, Georgia Bulldogs as Mississippi State Bulldogs. A crossed market snapshot for the wrong Wildcats could pass the name guard and reach the anchor gate. The nickname fallback now counts only when the rest of the names do not conflict: if both sides carry a distinguishing head and the heads share no word and neither contains the other, it is not a match. Legitimate short forms are untouched — exact and substring matches run first as before, and head-sharing variants (UNC Tar Heels vs North Carolina Tar Heels) still match. Proposed 2026-12-22 and held for Drew's order until tonight. Nothing else changed: no anchor bars, no dissent thresholds, no calibration, no shrinkage. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 9:30 PM ET',
     title: "UFC 70+ SHAVE IMPLEMENTED — APPROVED DECEMBER 6TH, MISSING UNTIL TONIGHT",
     notes: `Drew's order (2027-01-01 evening): "Everything before 'waiting on you' should have been done." First item closed: the UFC calibration shave Drew approved on 2026-12-06 and Freedom verified missing from the code on 2026-12-30. UFC published confidence now takes a down-only shave of 3 points at 70% or above, applied after band calibration and before the 80+ band cap — the same construction as the NBA shave (approved 2026-12-02, implemented 2026-12-30): down-only, floor 51, exact-50 untouched, 50s and 60s bands untouched because no shave was approved for them, market-anchor picks unaffected in effect because the logger's anchor gate sets their logged confidence after this runs. Nothing else changed: no sim math, no shrinkage, no other league's shave, no anchor change. Model stays 1.7.2.`,
@@ -14544,7 +14550,20 @@ function oddsNameMatches(a, b) {
   if (na === nb || na.includes(nb) || nb.includes(na)) return true;
   const nickA = teamNickname(a);
   const nickB = teamNickname(b);
-  return !!(nickA && nickB && nickA === nickB);
+  if (!nickA || !nickB || nickA !== nickB) return false;
+  // NAME GUARD (proposed 2026-12-22; implemented 2027-01-01 on Drew's
+  // order): a shared nickname alone is not a match when the rest of
+  // the two names conflict — Arizona Wildcats are not Kentucky
+  // Wildcats, and Georgia Bulldogs are not Mississippi State
+  // Bulldogs. The nickname fallback counts only when at least one
+  // side carries no distinguishing head, or the heads share a word
+  // (UNC Tar Heels vs North Carolina Tar Heels share "tar").
+  const headA = na.slice(0, na.length - nickA.length).trim();
+  const headB = nb.slice(0, nb.length - nickB.length).trim();
+  if (!headA || !headB) return true;
+  if (headA.includes(headB) || headB.includes(headA)) return true;
+  const wordsA = new Set(headA.split(" ").filter(Boolean));
+  return headB.split(" ").filter(Boolean).some((w) => wordsA.has(w));
 }
 __name(oddsNameMatches, "oddsNameMatches");
 __name2(oddsNameMatches, "oddsNameMatches");

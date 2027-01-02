@@ -187,6 +187,23 @@ function loggedFields(tag, sim) {
     }
     nbaRange = { start: ifStart, end: i };
   }
+  // UFC calibration shave block (approved 2026-12-06, implemented
+  // 2027-01-01): a sanctioned rewrite site in the chat handler,
+  // immediately after the NBA shave (applyUfcCalibrationShave: 3 pts
+  // down-only at 70%+, floor 51; 50s and 60s bands untouched).
+  const ufcAnchor = 'applyUfcCalibrationShave(preShave)';
+  const ufcIdx = src.indexOf(ufcAnchor);
+  eq(ufcIdx >= 0, true, 'UFC shave application present');
+  let ufcRange = { start: -2, end: -1 };
+  if (ufcIdx >= 0) {
+    const ifStart = src.lastIndexOf('if (pick && !isFiftyFiftyWinner(pick.winner)', ufcIdx);
+    let i = src.indexOf('{', ifStart), depth = 0;
+    for (; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      if (src[i] === '}') { depth--; if (!depth) break; }
+    }
+    ufcRange = { start: ifStart, end: i };
+  }
   // 80+ band cap block (2026-10-28): a sanctioned rewrite site in the
   // chat handler, immediately after the NBA shave.
   const capAnchor = 'applyTopBandConfidenceCap(preCap)';
@@ -202,9 +219,9 @@ function loggedFields(tag, sim) {
     }
     capRange = { start: ifStart, end: i };
   }
-  const allowed = lockRanges.concat([{ start: calStart, end: calEnd }, anchorRange, defRange, nhlRange, nbaRange, capRange]);
+  const allowed = lockRanges.concat([{ start: calStart, end: calEnd }, anchorRange, defRange, nhlRange, nbaRange, ufcRange, capRange]);
   const strays = writes.filter((k) => !allowed.some((r) => k > r.start && k < r.end));
-  eq(strays.length, 0, 'no pick.confidence rewrite outside sim lock + calibration + fifty stand + market anchor + NHL shave + NBA shave + 80+ band cap');
+  eq(strays.length, 0, 'no pick.confidence rewrite outside sim lock + calibration + fifty stand + market anchor + NHL shave + NBA shave + UFC shave + 80+ band cap');
 
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

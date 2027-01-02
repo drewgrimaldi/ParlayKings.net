@@ -101,3 +101,14 @@ check('shadow: crossed qualified Polymarket dropped too', sgPoly.verdict === 'wo
 
 console.log(`team-name-guard: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+// --- nickname-collision guard (2026-12-22 proposal; 2027-01-01 build) ---
+check('nickname collision rejected: Arizona vs Kentucky Wildcats',
+  oddsNameMatches('Arizona Wildcats', 'Kentucky Wildcats') === false);
+check('nickname collision rejected: Georgia vs Mississippi State Bulldogs',
+  oddsNameMatches('Georgia Bulldogs', 'Mississippi State Bulldogs') === false);
+check('same team still matches', oddsNameMatches('Kentucky Wildcats', 'Kentucky Wildcats') === true);
+check('head-sharing variant still matches: UNC vs North Carolina Tar Heels',
+  oddsNameMatches('UNC Tar Heels', 'North Carolina Tar Heels') === true);
+check('bare nickname still matches full name', oddsNameMatches('Wildcats', 'Arizona Wildcats') === true);
+check('different nicknames do not match', oddsNameMatches('Arizona Wildcats', 'Arizona State Sun Devils') === false);
