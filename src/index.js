@@ -27,6 +27,12 @@ var __name22222222222 = /* @__PURE__ */ __name2222222222((target, value) => __de
 var CHANGELOG = [
   {
     version: "1.7.2",
+    date: '2027-01-01 9:18 PM ET',
+    title: "QUARTERBACK FIX LABELS CORRECTED — IT WAS DREW'S ORDER",
+    notes: `Drew's ruling (2027-01-01 evening): the quarterback-selection fix was his order — he directed it repeatedly, and it has been deployed and live since the 12:14 PM run on 2027-01-01 (Stockton priced for Georgia, Manning for Texas). The two code comments changed at 9:10 PM tonight to read "not ordered by Drew" were wrong and now read "(Drew's order, 2027-01-01)" again; the 9:10 PM entry's framing of the quarterback change as un-ordered and awaiting a ruling is superseded by this entry. The fix itself is unchanged: college usage splits are year-labeled, so a quarterback's attempts now fall back to the newest year split, and when no roster quarterback clears the usage bar the model prices the quarterback who actually threw the passes in the team's last three box scores, on his own numbers. Nothing else changed: operator-outs stays as recorded at 9:10 PM, no sim math, no calibration, no shrinkage, no anchor, no shaves touched. Model stays 1.7.2.`,
+  },
+  {
+    version: "1.7.2",
     date: '2027-01-01 9:10 PM ET',
     title: "FALSE ATTRIBUTIONS CORRECTED; OPERATOR-OUTS STAYS ON DREW'S RULING",
     notes: `Drew's orders (2027-01-01 evening): operator-outs STAYS ("The operator needs to stay in") — it is the model's door for the playing-to-now-out case: a man in the pool correctly who is ruled out for this game on a report the feeds do not carry gets handed to the model by name, priced out, and his replacement priced. And: "get rid of all the other bullshit that you left behind" — the debris from Freedom's un-ordered excursions. Corrected in this pass: the two code comments on the box-score quarterback code that claimed the change was Drew's order now name Freedom's change and state Drew did not order it, because he did not; the operator-outs comment now records that it was Freedom's addition, kept on Drew's ruling tonight; and the comments on the builds Drew did order — the construction's playing-evidence fetch, the featured-player search, the board window — carry his name as they should. The record is also corrected for two changelog framings from today: the featured-player build's entry (11:44 AM) folded operator-outs under a "Drew's orders" heading — Drew ordered that build's search and cache clear; operator-outs was Freedom's addition, kept now on Drew's own ruling tonight; and the quarterback build's entry framed itself under Drew's noon restatement, which was about the roster, not quarterback selection. Already out before this pass: the pre-start revalidation (7:30 PM, Drew's order), the rejected roster gate's dead code (7:45 PM cleanup). The one remaining un-ordered mechanism in the worker is the quarterback-selection change itself (the year-split usage fallback and the box-score passing-leader fallback): it is verified working on live reruns and tomorrow's Rose Bowl pricing runs through it, so it is NOT removed on a general sweep — its fate is Drew's explicit call, asked for tonight. Nothing else changed: no sim math, no calibration, no shrinkage, no anchor, no shaves. Model stays 1.7.2.`,
@@ -3695,7 +3701,7 @@ async function fetchRecentCompletedEventIds(path, teamId, env = null, count = 3)
   }
 }
 function extractPassingAttempts(summaryData, teamId) {
-  // BOX-SCORE QB (Freedom's change, 2027-01-01 — not ordered by Drew): pass attempts per athlete
+  // BOX-SCORE QB (Drew's order, 2027-01-01): pass attempts per athlete
   // for ONE team from ONE game's summary box score. The passing group's
   // "C/ATT" column carries completions/attempts ("20/25") — attempts
   // are the part after the slash.
@@ -12268,7 +12274,7 @@ async function getKeyPlayerFactor(league, rosterData, env = null) {
   sortKeyPlayerPool(pool, key);
   let top = pool[0];
   if ((key === "NFL" || key === "CFB") && (!top || (top.usage || 0) < minUsage)) {
-    // BOX-SCORE QB (Freedom's change, 2027-01-01 — not ordered by Drew): no roster quarterback
+    // BOX-SCORE QB (Drew's order, 2027-01-01): no roster quarterback
     // cleared the minimum-usage bar — the starter is missing from the
     // roster feed or buried in it (Georgia's roster payload does not
     // list Gunner Stockton at all). Price the quarterback who actually
